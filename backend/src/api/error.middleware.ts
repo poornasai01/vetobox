@@ -1,59 +1,140 @@
 import type {
   ErrorRequestHandler,
   RequestHandler,
+  Request,
+  Response,
 } from "express";
 
-export const notFoundHandler: RequestHandler = (
-  _request,
-  response,
-) => {
-  response.status(404).json({
+function sendError(
+  request: Request,
+  response: Response,
+  status: number,
+  code: string,
+  message: string,
+): void {
+  const requestId = response.locals.requestId;
+
+  const path = request.path.toLowerCase();
+
+  if (path === "/mcp" || path.startsWith("/mcp/")) {
+    const rpcCode =
+      code === "INVALID_JSON" ? -32700 : status >= 500 ? -32603 : -32600;
+
+    response.status(status).json({
+      jsonrpc: "2.0",
+
+      id: null,
+
+      error: {
+        code: rpcCode,
+
+        message,
+
+        data: {
+          code,
+          requestId,
+        },
+      },
+    });
+
+    return;
+  }
+
+  response.status(status).json({
     error: {
-      code: "NOT_FOUND",
-      message: "The requested resource was not found.",
-      requestId: response.locals.requestId,
+      code,
+      message,
+      requestId,
     },
   });
+}
+
+export const notFoundHandler: RequestHandler = (request, response) => {
+  sendError(
+    request,
+    response,
+    404,
+    "NOT_FOUND",
+    "The requested resource was not found.",
+  );
 };
 
 export const errorHandler: ErrorRequestHandler = (
   error: unknown,
-  _request,
+  request,
   response,
-  next,
+  _next,
 ) => {
   if (response.headersSent) {
-    next(error);
+    console.error(
+      JSON.stringify({
+        event: "response.interrupted",
+
+        requestId: response.locals.requestId,
+
+        code: "INTERNAL_ERROR",
+      }),
+    );
+
+    if (!response.destroyed) {
+      response.destroy();
+    }
+
     return;
   }
 
-  const requestId = response.locals.requestId;
-
   const errorType =
-    error instanceof Error && "type" in error
-      ? error.type
-      : undefined;
+    error instanceof Error && "type" in error ? error.type : undefined;
 
   if (errorType === "entity.parse.failed") {
-    response.status(400).json({
-      error: {
-        code: "INVALID_JSON",
-        message: "The request body contains invalid JSON.",
-        requestId,
-      },
-    });
+    sendError(
+      request,
+      response,
+      400,
+      "INVALID_JSON",
+      "The request body contains invalid JSON.",
+    );
 
     return;
   }
 
   if (errorType === "entity.too.large") {
-    response.status(413).json({
-      error: {
-        code: "PAYLOAD_TOO_LARGE",
-        message: "The request body exceeds the allowed size.",
-        requestId,
-      },
-    });
+    sendError(
+      request,
+      response,
+      413,
+      "PAYLOAD_TOO_LARGE",
+      "The request body exceeds the allowed size.",
+    );
+
+    return;
+  }
+
+  if (
+    errorType === "encoding.unsupported" ||
+    errorType === "charset.unsupported"
+  ) {
+    sendError(
+      request,
+      response,
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      "The request encoding is not supported.",
+    );
+
+    return;
+  }
+
+  if (errorType === "request.aborted" || errorType === "request.size.invalid") {
+    if (!response.destroyed) {
+      sendError(
+        request,
+        response,
+        400,
+        "INVALID_REQUEST",
+        "The request body could not be received.",
+      );
+    }
 
     return;
   }
@@ -61,16 +142,18 @@ export const errorHandler: ErrorRequestHandler = (
   console.error(
     JSON.stringify({
       event: "request.failed",
-      requestId,
+
+      requestId: response.locals.requestId,
+
       code: "INTERNAL_ERROR",
     }),
   );
 
-  response.status(500).json({
-    error: {
-      code: "INTERNAL_ERROR",
-      message: "An unexpected error occurred.",
-      requestId,
-    },
-  });
+  sendError(
+    request,
+    response,
+    500,
+    "INTERNAL_ERROR",
+    "An unexpected error occurred.",
+  );
 };

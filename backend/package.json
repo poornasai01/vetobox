@@ -20,6 +20,7 @@
     "node": "22.x"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "express": "^5.3.0",
     "quickjs-emscripten": "^0.32.0",
     "zod": "^4.6.7"

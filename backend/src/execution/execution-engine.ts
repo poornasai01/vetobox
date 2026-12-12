@@ -35,6 +35,14 @@ export interface ExecutionJournal {
   save(snapshot: ExecutionSnapshot): void;
 }
 
+export interface ExecutionOptions {
+  readonly allowedToolIds?: ReadonlySet<string>;
+
+  readonly signal?: AbortSignal;
+
+  readonly enforceSessionLimit?: boolean;
+}
+
 export class ExecutionEngine {
   readonly #suspended = new Map<string, SuspendedExecution>();
 
@@ -43,6 +51,8 @@ export class ExecutionEngine {
   readonly #journal: ExecutionJournal | undefined;
 
   #activeCount = 0;
+
+  readonly #activeBySession = new Map<string, number>();
 
   #disposed = false;
 
@@ -65,10 +75,25 @@ export class ExecutionEngine {
     return this.#activeCount;
   }
 
-  async execute(input: ExecutionInput): Promise<ExecutionSnapshot> {
+  async execute(
+    input: ExecutionInput,
+    options: ExecutionOptions = {},
+  ): Promise<ExecutionSnapshot> {
     const run = new ExecutionRun(input);
 
     this.#persist(run.snapshot());
+
+    if (options.signal?.aborted) {
+      run.finish({
+        status: ExecutionStatus.CANCELLED,
+        error: {
+          code: ExecutionErrorCode.EXECUTION_CANCELLED,
+          message: "Execution was cancelled.",
+        },
+      });
+
+      return this.#persist(run.snapshot());
+    }
 
     if (this.#disposed) {
       run.finish({
@@ -94,7 +119,28 @@ export class ExecutionEngine {
       return this.#persist(run.snapshot());
     }
 
+    const sessionActiveCount = this.#activeBySession.get(run.sessionId) ?? 0;
+
+    if (
+      options.enforceSessionLimit &&
+      sessionActiveCount >= EXECUTION_LIMITS.maxConcurrentExecutionsPerSession
+    ) {
+      run.finish({
+        status: ExecutionStatus.FAILED,
+
+        error: {
+          code: ExecutionErrorCode.RESOURCE_LIMIT_EXCEEDED,
+
+          message: "Session execution capacity exceeded.",
+        },
+      });
+
+      return this.#persist(run.snapshot());
+    }
+
     this.#activeCount += 1;
+
+    this.#activeBySession.set(run.sessionId, sessionActiveCount + 1);
 
     try {
       const identity: ApprovalIdentity = {
@@ -104,13 +150,37 @@ export class ExecutionEngine {
 
       const registry = this.#registryFactory(identity);
 
+      const allowedToolIds = new Set<string>(
+        registry
+          .list()
+          .filter(
+            (tool) =>
+              tool.enabled &&
+              (options.allowedToolIds === undefined ||
+                options.allowedToolIds.has(tool.id)),
+          )
+          .map((tool) => tool.id),
+      );
+
       const sandbox = await QuickJsSandbox.create(registry, {
         identity,
 
-        allowedToolIds: new Set(registry.list().map((tool) => tool.id)),
+        allowedToolIds,
       });
 
       run.attachRuntime(sandbox);
+
+      if (options.signal?.aborted) {
+        run.finish({
+          status: ExecutionStatus.CANCELLED,
+          error: {
+            code: ExecutionErrorCode.EXECUTION_CANCELLED,
+            message: "Execution was cancelled.",
+          },
+        });
+
+        return this.#persist(run.snapshot());
+      }
 
       if (this.#disposed) {
         run.finish({
@@ -519,6 +589,14 @@ export class ExecutionEngine {
       run.disposeRuntime();
     } finally {
       this.#activeCount -= 1;
+
+      const remaining = (this.#activeBySession.get(run.sessionId) ?? 1) - 1;
+
+      if (remaining <= 0) {
+        this.#activeBySession.delete(run.sessionId);
+      } else {
+        this.#activeBySession.set(run.sessionId, remaining);
+      }
     }
   }
 }

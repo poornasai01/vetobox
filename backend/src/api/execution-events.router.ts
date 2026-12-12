@@ -26,6 +26,21 @@ export interface ExecutionEventsRouterOptions {
   readonly heartbeatIntervalMs?: number;
 }
 
+function sendStreamError(
+  response: Response,
+  status: number,
+  code: string,
+  message: string,
+): void {
+  response.status(status).json({
+    error: {
+      code,
+      message,
+      requestId: response.locals.requestId,
+    },
+  });
+}
+
 function parseCursor(value: string | undefined): number | null {
   if (value === undefined) {
     return 0;
@@ -78,9 +93,12 @@ export function createExecutionEventsRouter(
 
   router.get("/:runId/events", (request: Request, response: Response) => {
     if (disposed) {
-      response.status(503).json({
-        error: "Event streaming unavailable",
-      });
+      sendStreamError(
+        response,
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Service unavailable.",
+      );
 
       return;
     }
@@ -92,9 +110,7 @@ export function createExecutionEventsRouter(
       sessionId.length === 0 ||
       sessionId.length > 128
     ) {
-      response.status(401).json({
-        error: "Unauthorized",
-      });
+      sendStreamError(response, 401, "UNAUTHORIZED", "Unauthorized.");
 
       return;
     }
@@ -102,9 +118,7 @@ export function createExecutionEventsRouter(
     const runId = request.params.runId;
 
     if (typeof runId !== "string" || runId.length === 0 || runId.length > 128) {
-      response.status(400).json({
-        error: "Invalid execution identifier",
-      });
+      sendStreamError(response, 400, "INVALID_INPUT", "Invalid input.");
 
       return;
     }
@@ -113,9 +127,12 @@ export function createExecutionEventsRouter(
 
     // Identical response for missing and unowned runs.
     if (!execution) {
-      response.status(404).json({
-        error: "Execution not found",
-      });
+      sendStreamError(
+        response,
+        404,
+        "EXECUTION_NOT_FOUND",
+        "Execution not found.",
+      );
 
       return;
     }
@@ -123,9 +140,7 @@ export function createExecutionEventsRouter(
     const initialCursor = parseCursor(request.get("Last-Event-ID"));
 
     if (initialCursor === null) {
-      response.status(400).json({
-        error: "Invalid event cursor",
-      });
+      sendStreamError(response, 400, "INVALID_CURSOR", "Invalid cursor.");
 
       return;
     }
@@ -141,9 +156,7 @@ export function createExecutionEventsRouter(
       .get(sessionId, runId);
 
     if (initialCursor > Number(latest?.event_id ?? 0)) {
-      response.status(400).json({
-        error: "Event cursor exceeds execution history",
-      });
+      sendStreamError(response, 400, "INVALID_CURSOR", "Invalid cursor.");
 
       return;
     }
@@ -154,9 +167,12 @@ export function createExecutionEventsRouter(
       subscribers.size >= MAX_SSE_SUBSCRIBERS ||
       currentSessionCount >= MAX_SSE_SUBSCRIBERS_PER_SESSION
     ) {
-      response.status(429).json({
-        error: "Event subscriber capacity exceeded",
-      });
+      sendStreamError(
+        response,
+        429,
+        "SUBSCRIBER_LIMIT_EXCEEDED",
+        "Subscriber limit exceeded.",
+      );
 
       return;
     }
@@ -235,11 +251,21 @@ export function createExecutionEventsRouter(
     }
 
     function pump(): void {
-      if (closed || backpressured) {
+      if (closed) {
         return;
       }
 
       try {
+        if (resolveSessionId(request) !== sessionId) {
+          handleError();
+
+          return;
+        }
+
+        if (backpressured) {
+          return;
+        }
+
         const events = repository.listEvents(
           sessionId!,
           runId as string,
@@ -399,6 +425,12 @@ export function createExecutionEventsRouter(
         }
 
         try {
+          if (resolveSessionId(request) !== sessionId) {
+            handleError();
+
+            return;
+          }
+
           write(": heartbeat\n\n");
         } catch {
           handleError();

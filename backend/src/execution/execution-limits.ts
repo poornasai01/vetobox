@@ -9,5 +9,6 @@ export const EXECUTION_LIMITS = Object.freeze({
   approvalTimeoutMs: 120_000,
   wallTimeMs: 300_000,
   maxConcurrentExecutions: 8,
+  maxConcurrentExecutionsPerSession: 2,
   pendingJobsPerBatch: 100,
 });
