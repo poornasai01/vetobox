@@ -21,6 +21,10 @@ import { createTrustedImpactResolver } from "../governance/trusted-impact-resolv
 
 import type { TrustedImpactResolver } from "../governance/policy-evaluator.js";
 
+import type { PolicyDecision } from "../governance/policy.types.js";
+
+import type { BoundApproval } from "../governance/approval.types.js";
+
 export type { RegisteredTool } from "./tool-registry.js";
 
 export type ToolClassification = ToolRisk;
@@ -214,6 +218,18 @@ export class MockToolRegistry extends ToolRegistry {
 
   createImpactResolver(): TrustedImpactResolver {
     return createTrustedImpactResolver(this.#store);
+  }
+
+  recordPolicyEvaluation(
+    _toolId: string,
+    _stage: "dispatch" | "revalidation",
+    _decision: PolicyDecision,
+  ): void {
+    // In-memory registry has no durable journal.
+  }
+
+  recordApprovalAccepted(_approval: BoundApproval): void {
+    // In-memory registry has no durable journal.
   }
 
   validateMutation(name: string, input: unknown): JsonValue {

@@ -305,6 +305,12 @@ export class GovernedToolDispatcher {
         decision,
       );
 
+      this.#registry.recordPolicyEvaluation(
+        request.toolId,
+        "dispatch",
+        decision,
+      );
+
       if (this.#enforceDeadline()) {
         return this.#deadlineResult();
       }
@@ -396,6 +402,8 @@ export class GovernedToolDispatcher {
 
       const invocation = resolution.invocation;
 
+      this.#registry.recordApprovalAccepted(resolution.approval);
+
       if (this.#enforceDeadline()) {
         return this.#deadlineResult();
       }
@@ -415,6 +423,12 @@ export class GovernedToolDispatcher {
 
         "revalidation",
 
+        current,
+      );
+
+      this.#registry.recordPolicyEvaluation(
+        invocation.toolId,
+        "revalidation",
         current,
       );
 

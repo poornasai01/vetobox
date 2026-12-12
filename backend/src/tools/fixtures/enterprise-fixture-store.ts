@@ -4,6 +4,7 @@ import {
   type CustomerStatus,
   type InvoiceRecord,
   type NotificationRecord,
+  type EnterpriseFixtureData,
 } from "./fixture.types.js";
 
 import {
@@ -25,7 +26,10 @@ export class EnterpriseFixtureStore {
 
   #notificationSequence = 0;
 
-  constructor(organizationId: string = DEFAULT_ORGANIZATION_ID) {
+  constructor(
+    organizationId: string = DEFAULT_ORGANIZATION_ID,
+    seed: EnterpriseFixtureData = createEnterpriseFixtureSeed(),
+  ) {
     if (
       organizationId !== DEFAULT_ORGANIZATION_ID &&
       organizationId !== SECONDARY_ORGANIZATION_ID
@@ -34,8 +38,6 @@ export class EnterpriseFixtureStore {
     }
 
     this.#organizationId = organizationId;
-
-    const seed = createEnterpriseFixtureSeed();
 
     for (const customer of seed.customers) {
       if (customer.organizationId === organizationId) {
@@ -58,6 +60,18 @@ export class EnterpriseFixtureStore {
     for (const notification of seed.notifications) {
       if (notification.organizationId === organizationId) {
         this.#notifications.set(notification.id, structuredClone(notification));
+        const match = /^NOTIFICATION-(\d+)$/.exec(notification.id);
+
+        if (match) {
+          const sequence = Number(match[1]);
+
+          if (Number.isSafeInteger(sequence)) {
+            this.#notificationSequence = Math.max(
+              this.#notificationSequence,
+              sequence,
+            );
+          }
+        }
       }
     }
   }

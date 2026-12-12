@@ -20,6 +20,8 @@ import {
 
 import { MockToolRegistry } from "../tools/mock-tool-registry.js";
 
+import type { ApprovalIdentity } from "../governance/approval.types.js";
+
 interface SuspendedExecution {
   readonly run: ExecutionRun;
   readonly sandbox: QuickJsSandbox;
@@ -29,18 +31,30 @@ interface SuspendedExecution {
 
 type FailedOutcome = Exclude<ExecutionOutcome, { status: "COMPLETED" }>;
 
+export interface ExecutionJournal {
+  save(snapshot: ExecutionSnapshot): void;
+}
+
 export class ExecutionEngine {
   readonly #suspended = new Map<string, SuspendedExecution>();
 
-  readonly #registryFactory: () => MockToolRegistry;
+  readonly #registryFactory: (identity: ApprovalIdentity) => MockToolRegistry;
+
+  readonly #journal: ExecutionJournal | undefined;
 
   #activeCount = 0;
+
   #disposed = false;
 
   constructor(
-    registryFactory: () => MockToolRegistry = () => new MockToolRegistry(),
+    registryFactory: (identity: ApprovalIdentity) => MockToolRegistry = () =>
+      new MockToolRegistry(),
+
+    journal?: ExecutionJournal,
   ) {
     this.#registryFactory = registryFactory;
+
+    this.#journal = journal;
   }
 
   get suspendedCount(): number {
@@ -54,6 +68,8 @@ export class ExecutionEngine {
   async execute(input: ExecutionInput): Promise<ExecutionSnapshot> {
     const run = new ExecutionRun(input);
 
+    this.#persist(run.snapshot());
+
     if (this.#disposed) {
       run.finish({
         status: ExecutionStatus.CANCELLED,
@@ -63,7 +79,7 @@ export class ExecutionEngine {
         },
       });
 
-      return run.snapshot();
+      return this.#persist(run.snapshot());
     }
 
     if (this.#activeCount >= EXECUTION_LIMITS.maxConcurrentExecutions) {
@@ -75,28 +91,24 @@ export class ExecutionEngine {
         },
       });
 
-      return run.snapshot();
+      return this.#persist(run.snapshot());
     }
 
-    // Reserve capacity before asynchronous VM creation.
     this.#activeCount += 1;
 
     try {
-      const registry = this.#registryFactory();
+      const identity: ApprovalIdentity = {
+        sessionId: run.sessionId,
+        runId: run.id,
+      };
 
-      const sandbox = await QuickJsSandbox.create(
-        registry,
+      const registry = this.#registryFactory(identity);
 
-        {
-          identity: {
-            sessionId: run.sessionId,
+      const sandbox = await QuickJsSandbox.create(registry, {
+        identity,
 
-            runId: run.id,
-          },
-
-          allowedToolIds: new Set(registry.list().map((tool) => tool.id)),
-        },
-      );
+        allowedToolIds: new Set(registry.list().map((tool) => tool.id)),
+      });
 
       run.attachRuntime(sandbox);
 
@@ -109,26 +121,32 @@ export class ExecutionEngine {
           },
         });
 
-        return run.snapshot();
+        return this.#persist(run.snapshot());
       }
 
       run.start();
 
+      this.#persist(run.snapshot());
+
       const evaluation = sandbox.evaluate(run.code);
 
       return this.#applyEvaluation(run, sandbox, evaluation);
-    } catch {
-      if (!run.terminal) {
-        run.finish({
-          status: ExecutionStatus.FAILED,
-          error: {
-            code: ExecutionErrorCode.RUNTIME_ERROR,
-            message: "Execution runtime could not complete the script.",
-          },
-        });
+    } catch (error) {
+      // Do not report successful completion if
+      // the terminal persistence operation failed.
+      if (run.terminal) {
+        throw error;
       }
 
-      return run.snapshot();
+      run.finish({
+        status: ExecutionStatus.FAILED,
+        error: {
+          code: ExecutionErrorCode.RUNTIME_ERROR,
+          message: "Execution runtime could not complete the script.",
+        },
+      });
+
+      return this.#persist(run.snapshot());
     } finally {
       if (run.terminal) {
         this.#releaseRun(run);
@@ -186,21 +204,26 @@ export class ExecutionEngine {
     try {
       run.resume();
 
+      // Durable approval consumption and the
+      // RUNNING transition occur inside the
+      // governed dispatcher's acceptance hook.
       const evaluation = sandbox.approve(approvalId);
 
       return this.#applyEvaluation(run, sandbox, evaluation);
-    } catch {
-      if (!run.terminal) {
-        run.finish({
-          status: ExecutionStatus.FAILED,
-          error: {
-            code: ExecutionErrorCode.RUNTIME_ERROR,
-            message: "Execution could not resume after approval.",
-          },
-        });
+    } catch (error) {
+      if (run.terminal) {
+        throw error;
       }
 
-      return run.snapshot();
+      run.finish({
+        status: ExecutionStatus.FAILED,
+        error: {
+          code: ExecutionErrorCode.RUNTIME_ERROR,
+          message: "Execution could not resume after approval.",
+        },
+      });
+
+      return this.#persist(run.snapshot());
     } finally {
       if (run.terminal) {
         this.#releaseRun(run);
@@ -243,8 +266,10 @@ export class ExecutionEngine {
 
     return this.#terminate(entry, {
       status: ExecutionStatus.VETOED,
+
       error: {
         code: ExecutionErrorCode.HUMAN_VETO,
+
         message: "Human operator vetoed the action.",
       },
     });
@@ -255,6 +280,10 @@ export class ExecutionEngine {
 
     if (!entry) {
       return null;
+    }
+
+    if (this.#hasExpired(entry)) {
+      return this.#expire(entry);
     }
 
     return this.#terminate(entry, {
@@ -273,14 +302,26 @@ export class ExecutionEngine {
 
     this.#disposed = true;
 
+    let cleanupFailed = false;
+
     for (const entry of this.#suspended.values()) {
-      this.#terminate(entry, {
-        status: ExecutionStatus.CANCELLED,
-        error: {
-          code: ExecutionErrorCode.EXECUTION_CANCELLED,
-          message: "Execution engine is disposed.",
-        },
-      });
+      try {
+        this.#terminate(entry, {
+          status: ExecutionStatus.CANCELLED,
+          error: {
+            code: ExecutionErrorCode.EXECUTION_CANCELLED,
+            message: "Execution engine is disposed.",
+          },
+        });
+      } catch {
+        // Continue releasing other retained VMs
+        // even if persistence is unavailable.
+        cleanupFailed = true;
+      }
+    }
+
+    if (cleanupFailed) {
+      throw new Error("Execution shutdown persistence failed");
     }
   }
 
@@ -299,7 +340,7 @@ export class ExecutionEngine {
           },
         });
 
-        return run.snapshot();
+        return this.#persist(run.snapshot());
       }
 
       run.suspend();
@@ -331,7 +372,7 @@ export class ExecutionEngine {
       });
     }
 
-    return run.snapshot();
+    return this.#persist(run.snapshot());
   }
 
   #retain(
@@ -339,6 +380,12 @@ export class ExecutionEngine {
     sandbox: QuickJsSandbox,
     approval: PendingApproval,
   ): ExecutionSnapshot {
+    const snapshot = this.#approvalSnapshot(run, approval);
+
+    // Never expose an approval until its
+    // persistent binding has been committed.
+    this.#persist(snapshot);
+
     const approvalDuration =
       approval.expiresAt === undefined
         ? EXECUTION_LIMITS.approvalTimeoutMs
@@ -366,8 +413,15 @@ export class ExecutionEngine {
           return;
         }
 
-        this.#expire(entry);
+        try {
+          this.#expire(entry);
+        } catch {
+          // The runtime is released by #terminate
+          // even if its durable status update fails.
+          console.error("Execution expiry persistence failed");
+        }
       },
+
       Math.max(1, Math.ceil(timeout)),
     );
 
@@ -380,7 +434,7 @@ export class ExecutionEngine {
       timer,
     });
 
-    return this.#approvalSnapshot(run, approval);
+    return snapshot;
   }
 
   #approvalSnapshot(
@@ -389,6 +443,7 @@ export class ExecutionEngine {
   ): ExecutionSnapshot {
     return {
       ...run.snapshot(),
+
       pendingApproval: structuredClone(approval),
     };
   }
@@ -419,6 +474,7 @@ export class ExecutionEngine {
 
     return this.#terminate(entry, {
       status: ExecutionStatus.TIMED_OUT,
+
       error: {
         code: wallTimeExceeded
           ? ExecutionErrorCode.EXECUTION_TIMEOUT
@@ -446,10 +502,16 @@ export class ExecutionEngine {
     try {
       entry.run.finish(outcome);
 
-      return entry.run.snapshot();
+      return this.#persist(entry.run.snapshot());
     } finally {
       this.#releaseRun(entry.run);
     }
+  }
+
+  #persist(snapshot: ExecutionSnapshot): ExecutionSnapshot {
+    this.#journal?.save(snapshot);
+
+    return snapshot;
   }
 
   #releaseRun(run: ExecutionRun): void {
