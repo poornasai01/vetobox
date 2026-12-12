@@ -186,6 +186,26 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
 
   let disposed = false;
 
+  function withRevision<T extends { runId: string }>(
+    sessionId: string,
+    run: T,
+  ): T & { latestEventId: number } {
+    const row = repository.database.connection
+      .prepare(
+        `
+      SELECT COALESCE(MAX(event_id), 0) AS event_id
+      FROM audit_events
+      WHERE session_id = ? AND run_id = ?
+    `,
+      )
+      .get(sessionId, run.runId);
+
+    return {
+      ...run,
+      latestEventId: Number(row?.event_id ?? 0),
+    };
+  }
+
   function authorizedScope(request: Request): OperatorScope | null {
     const scope = resolveScope(request);
 
@@ -339,7 +359,7 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
           .status(
             result.status === ExecutionStatus.AWAITING_APPROVAL ? 202 : 201,
           )
-          .json(liveRun(result));
+          .json(withRevision(scope.sessionId, liveRun(result)));
       } finally {
         response.off("close", disconnect);
       }
@@ -371,7 +391,9 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
         .all(scope.sessionId, limit + 1, offset);
 
       response.json({
-        runs: rows.slice(0, limit).map(persistedRun),
+        runs: rows
+          .slice(0, limit)
+          .map((row) => withRevision(scope.sessionId, persistedRun(row))),
         limit,
         offset,
         hasMore: rows.length > limit,
@@ -391,7 +413,7 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
       const pending = engine.getSuspended(runId, scope.sessionId);
 
       if (pending) {
-        response.json(liveRun(pending));
+        response.json(withRevision(scope.sessionId, liveRun(pending)));
         return;
       }
 
@@ -404,7 +426,7 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
         return;
       }
 
-      response.json(persistedRun(row));
+      response.json(withRevision(scope.sessionId, persistedRun(row)));
     }),
   );
 
@@ -429,7 +451,7 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
         return;
       }
 
-      response.json(liveRun(result));
+      response.json(withRevision(scope.sessionId, liveRun(result)));
     }),
   );
 
@@ -529,7 +551,7 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
         return;
       }
 
-      response.json(liveRun(result));
+      response.json(withRevision(scope.sessionId, liveRun(result)));
     }),
   );
 

@@ -415,6 +415,65 @@ describe("Operator REST API", () => {
     expect(refundedCents()).toBe(0);
   });
 
+  it("returns authoritative event revisions across approval and history responses", async () => {
+    const { body: pending } = await execute();
+
+    expect(pending.status).toBe("AWAITING_APPROVAL");
+
+    expect(pending.latestEventId).toBeGreaterThan(0);
+
+    const detailResponse = await request(`/runs/${pending.runId}`);
+
+    const detail = await detailResponse.json();
+
+    expect(detail.latestEventId).toBe(pending.latestEventId);
+
+    const approvalResponse = await decide(
+      pending.runId,
+      pending.pendingApproval.id,
+      "APPROVE",
+    );
+
+    expect(approvalResponse.status).toBe(200);
+
+    const completed = await approvalResponse.json();
+
+    expect(completed.status).toBe("COMPLETED");
+
+    expect(completed.latestEventId).toBeGreaterThan(pending.latestEventId);
+
+    const persistedResponse = await request(`/runs/${pending.runId}`);
+
+    const persisted = await persistedResponse.json();
+
+    expect(persisted.latestEventId).toBe(completed.latestEventId);
+
+    const historyResponse = await request("/runs");
+
+    const history = await historyResponse.json();
+
+    expect(history.runs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          runId: pending.runId,
+          latestEventId: completed.latestEventId,
+          status: "COMPLETED",
+        }),
+      ]),
+    );
+
+    const events = services.repository.listEvents(
+      SESSION,
+      pending.runId,
+      0,
+      200,
+    );
+
+    expect(events.at(-1)?.eventId).toBe(completed.latestEventId);
+
+    expect(refundedCents()).toBe(450000);
+  });
+
   it("rejects duplicate approval decisions", async () => {
     const { body } = await execute();
 
