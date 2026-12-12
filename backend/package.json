@@ -8,7 +8,8 @@
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "proof:sandbox": "tsx scripts/sandbox-proof.ts"
   },
   "keywords": [],
   "author": "",
