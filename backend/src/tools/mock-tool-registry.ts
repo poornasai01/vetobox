@@ -2,154 +2,278 @@ import { z } from "zod";
 
 import type { JsonValue } from "../execution/execution.types.js";
 
-export type ToolClassification = "read" | "mutation";
+import { ToolDomain, ToolRisk } from "./tool-definition.types.js";
 
-export interface RegisteredTool {
-  readonly name: string;
-  readonly classification: ToolClassification;
-  invoke(input: unknown): JsonValue;
-}
+import { ToolRegistry } from "./tool-registry.js";
+
+import { registerBillingTools } from "./billing-tools.js";
+
+import { registerDatabaseTools, deleteInputSchema } from "./database-tools.js";
+
+import {
+  registerEmailTools,
+  notificationInputSchema as bulkNotificationInputSchema,
+} from "./email-tools.js";
+
+import { EnterpriseFixtureStore } from "./fixtures/enterprise-fixture-store.js";
+
+export type { RegisteredTool } from "./tool-registry.js";
+
+export type ToolClassification = ToolRisk;
 
 const invoiceInputSchema = z.strictObject({
   invoiceId: z.string().min(1).max(64),
 });
 
+const invoiceResultSchema = z.strictObject({
+  invoiceId: z.string(),
+  amount: z.number().int().nonnegative(),
+  currency: z.literal("USD"),
+  duplicate: z.boolean(),
+  status: z.enum(["paid", "refunded"]),
+  refundedAmount: z.number().nonnegative(),
+});
+
 const refundInputSchema = z.strictObject({
   invoiceId: z.string().min(1).max(64),
+
   amount: z.number().int().positive().max(4500),
+
   reason: z.string().min(1).max(500),
+});
+
+const refundResultSchema = z.strictObject({
+  invoiceId: z.string(),
+
+  amount: z.number().int().positive(),
+
+  currency: z.literal("USD"),
+
+  status: z.literal("refunded"),
+
+  simulated: z.literal(true),
+
+  refundedAmount: z.number().nonnegative(),
 });
 
 const notificationInputSchema = z.strictObject({
   recipient: z.email().max(254),
+
   subject: z.string().min(1).max(200),
+
   message: z.string().min(1).max(2000),
 });
 
-export class MockToolRegistry {
-  readonly #tools = new Map<string, RegisteredTool>();
+const notificationResultSchema = z.strictObject({
+  notificationId: z.string(),
 
-  #refundedAmount = 0;
-  #notificationCount = 0;
+  recipient: z.email(),
 
-  constructor() {
-    this.#register({
-      name: "billing.get_invoice",
-      classification: "read",
+  subject: z.string(),
 
-      invoke: (input) => {
-        const args = invoiceInputSchema.parse(input);
+  status: z.literal("sent"),
 
-        this.#assertInvoice(args.invoiceId);
+  simulated: z.literal(true),
+});
 
-        return {
-          invoiceId: args.invoiceId,
-          amount: 4500,
-          currency: "USD",
-          duplicate: true,
-          status: this.#refundedAmount === 4500 ? "refunded" : "paid",
-          refundedAmount: this.#refundedAmount,
-        };
-      },
-    });
+export class MockToolRegistry extends ToolRegistry {
+  readonly #store: EnterpriseFixtureStore;
 
-    this.#register({
-      name: "billing.refund_invoice",
-      classification: "mutation",
+  constructor(store = new EnterpriseFixtureStore()) {
+    super();
 
-      invoke: (input) => {
-        const args = refundInputSchema.parse(input);
+    this.#store = store;
 
-        this.#assertInvoice(args.invoiceId);
+    this.register({
+      id: "billing.get_invoice",
 
-        if (this.#refundedAmount + args.amount > 4500) {
-          throw new Error("Refund exceeds available amount");
+      domain: ToolDomain.BILLING,
+
+      description:
+        "Compatibility invoice read using dollar-denominated amounts.",
+
+      risk: ToolRisk.READ,
+
+      argumentSchema: invoiceInputSchema,
+
+      resultSchema: invoiceResultSchema,
+
+      handler: (args): z.infer<typeof invoiceResultSchema> => {
+        const invoice = this.#store.getInvoice(args.invoiceId);
+
+        if (!invoice) {
+          throw new Error("Invoice not found");
         }
 
-        this.#refundedAmount += args.amount;
+        const duplicate = this.#findDuplicateCharge(args.invoiceId);
+
+        const refundedCents = duplicate?.refundedCents ?? 0;
+
+        return {
+          invoiceId: invoice.id,
+
+          amount: invoice.amountCents / 100,
+
+          currency: invoice.currency,
+
+          duplicate: duplicate !== undefined,
+
+          status:
+            duplicate && refundedCents === duplicate.amountCents
+              ? "refunded"
+              : "paid",
+
+          refundedAmount: refundedCents / 100,
+        };
+      },
+    });
+
+    this.register({
+      id: "billing.refund_invoice",
+
+      domain: ToolDomain.BILLING,
+
+      description: "Compatibility refund tool using whole-dollar amounts.",
+
+      risk: ToolRisk.MUTATION,
+
+      argumentSchema: refundInputSchema,
+
+      resultSchema: refundResultSchema,
+
+      handler: (args): z.infer<typeof refundResultSchema> => {
+        const charge = this.#requireDuplicateCharge(args.invoiceId);
+
+        const refund = this.#store.issueRefund(
+          charge.id,
+          args.amount * 100,
+          charge.currency,
+        );
 
         return {
           invoiceId: args.invoiceId,
+
           amount: args.amount,
-          currency: "USD",
+
+          currency: charge.currency,
+
           status: "refunded",
+
           simulated: true,
-          refundedAmount: this.#refundedAmount,
+
+          refundedAmount: refund.refundedCents / 100,
         };
       },
     });
 
-    this.#register({
-      name: "email.send_notification",
-      classification: "mutation",
+    this.register({
+      id: "email.send_notification",
 
-      invoke: (input) => {
-        const args = notificationInputSchema.parse(input);
+      domain: ToolDomain.EMAIL,
 
-        this.#notificationCount += 1;
+      description:
+        "Send a simulated email notification to a validated recipient.",
+
+      risk: ToolRisk.MUTATION,
+
+      argumentSchema: notificationInputSchema,
+
+      resultSchema: notificationResultSchema,
+
+      handler: (args): z.infer<typeof notificationResultSchema> => {
+        const notification = this.#store.recordNotification(
+          [args.recipient],
+          args.subject,
+          args.message,
+        );
 
         return {
-          notificationId: `NOTIFICATION-${this.#notificationCount}`,
+          notificationId: notification.id,
+
           recipient: args.recipient,
-          subject: args.subject,
-          status: "sent",
-          simulated: true,
+
+          subject: notification.subject,
+
+          status: notification.status,
+
+          simulated: notification.simulated,
         };
       },
     });
-  }
 
-  get(name: string): RegisteredTool | undefined {
-    return this.#tools.get(name);
+    registerBillingTools(this, this.#store);
+
+    registerDatabaseTools(this, this.#store);
+
+    registerEmailTools(this, this.#store);
   }
 
   validateMutation(name: string, input: unknown): JsonValue {
+    const tool = this.get(name);
+
+    if (!tool || tool.classification !== ToolRisk.MUTATION) {
+      throw new Error("Unsupported mutation tool");
+    }
+
+    const args = this.validateArguments(name, input);
+
     if (name === "billing.refund_invoice") {
-      const args = refundInputSchema.parse(input);
+      const refund = refundInputSchema.parse(args);
 
-      this.#assertInvoice(args.invoiceId);
+      const charge = this.#requireDuplicateCharge(refund.invoiceId);
 
-      return {
-        invoiceId: args.invoiceId,
-        amount: args.amount,
-        reason: args.reason,
-      };
+      this.#store.previewRefund(
+        charge.id,
+        refund.amount * 100,
+        charge.currency,
+      );
     }
 
-    if (name === "email.send_notification") {
-      const args = notificationInputSchema.parse(input);
-
-      return {
-        recipient: args.recipient,
-        subject: args.subject,
-        message: args.message,
-      };
+    if (name === "billing.issue_refund") {
+      this.invoke("billing.preview_refund", args);
     }
 
-    throw new Error("Unsupported mutation tool");
+    if (name === "database.delete_records") {
+      const input = deleteInputSchema.parse(args);
+
+      this.#store.previewDelete(input.customerIds);
+    }
+
+    if (name === "email.send_bulk_notification") {
+      const input = bulkNotificationInputSchema.parse(args);
+
+      this.#store.previewNotification(
+        input.customerIds,
+        input.subject,
+        input.message,
+      );
+    }
+
+    return args;
   }
 
-  invoke(name: string, input: unknown): JsonValue {
-    const tool = this.#tools.get(name);
-
-    if (!tool) {
-      throw new Error("Unknown tool");
-    }
-
-    return tool.invoke(input);
+  #findDuplicateCharge(invoiceId: string) {
+    return this.#store
+      .listCharges()
+      .find(
+        (charge) =>
+          charge.invoiceId === invoiceId && charge.duplicateOf !== null,
+      );
   }
 
-  #register(tool: RegisteredTool): void {
-    if (this.#tools.has(tool.name)) {
-      throw new Error("Tool is already registered");
-    }
+  #requireDuplicateCharge(invoiceId: string) {
+    const invoice = this.#store.getInvoice(invoiceId);
 
-    this.#tools.set(tool.name, Object.freeze(tool));
-  }
-
-  #assertInvoice(invoiceId: string): void {
-    if (invoiceId !== "INV-001") {
+    if (!invoice) {
       throw new Error("Invoice not found");
     }
+
+    const charge = this.#findDuplicateCharge(invoiceId);
+
+    if (!charge) {
+      throw new Error("Duplicate charge not found");
+    }
+
+    return charge;
   }
 }

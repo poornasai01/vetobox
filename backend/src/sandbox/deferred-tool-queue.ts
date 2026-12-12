@@ -93,7 +93,21 @@ export class DeferredToolQueue {
 
     const tool = this.#registry.get(call.name);
 
-    if (this.#requireApproval && tool?.classification === "mutation") {
+    if (!tool || !tool.enabled) {
+      this.#pending.shift();
+
+      this.#settle(
+        call,
+        JSON.stringify({
+          ok: false,
+          error: "Tool invocation failed",
+        }),
+      );
+
+      return true;
+    }
+
+    if (this.#requireApproval && tool.classification === "mutation") {
       let canonicalArguments;
 
       try {
