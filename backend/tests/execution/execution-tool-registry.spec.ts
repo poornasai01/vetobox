@@ -77,7 +77,7 @@ describe("Sandbox typed tool registry integration", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -90,9 +90,9 @@ describe("Sandbox typed tool registry integration", () => {
     const result = await execute(READ_SCRIPT);
 
     expect(result).toMatchObject({
-      status: Status.FAILED,
+      status: Status.DENIED,
       error: {
-        code: ErrorCode.SCRIPT_ERROR,
+        code: ErrorCode.POLICY_DENIED,
       },
     });
 
@@ -104,7 +104,7 @@ describe("Sandbox typed tool registry integration", () => {
 
     const result = await execute(REFUND_SCRIPT);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 
@@ -125,7 +125,7 @@ describe("Sandbox typed tool registry integration", () => {
       suspended.pendingApproval!.id,
     );
 
-    expect(result?.status).toBe(Status.FAILED);
+    expect(result?.status).toBe(Status.DENIED);
 
     expect(
       registry.invoke("billing.get_invoice", {
@@ -150,7 +150,11 @@ describe("Sandbox typed tool registry integration", () => {
     expect(result.status).toBe(Status.COMPLETED);
   });
 
-  it("dispatches newly registered typed tools without host binding changes", async () => {
+  it("denies newly registered tools without trusted impact mappings", async () => {
+    const handler = vi.fn(() => ({
+      count: 12,
+    }));
+
     registry.register({
       id: "database.count_records",
       domain: ToolDomain.DATABASE,
@@ -163,53 +167,73 @@ describe("Sandbox typed tool registry integration", () => {
         count: z.number().int().nonnegative(),
       }),
 
-      handler: () => ({
-        count: 12,
-      }),
+      handler,
     });
 
     const result = await execute(`
-      return await tools.call(
-        "database.count_records",
-        {}
-      );
-    `);
+    return await tools.call(
+      "database.count_records",
+      {}
+    );
+  `);
 
     expect(result).toMatchObject({
-      status: Status.COMPLETED,
-      result: {
-        count: 12,
+      status: Status.DENIED,
+      error: {
+        code: ErrorCode.POLICY_DENIED,
       },
     });
-  });
 
-  it("rejects invalid registered tool results inside the sandbox", async () => {
-    registry.register({
-      id: "database.invalid_result",
-      domain: ToolDomain.DATABASE,
-      description: "Test result contract enforcement.",
-      risk: ToolRisk.READ,
-
-      argumentSchema: z.strictObject({}),
-
-      resultSchema: z.strictObject({
-        count: z.number().int().nonnegative(),
-      }),
-
-      handler: () => ({
-        count: -1,
-      }),
-    });
-
-    const result = await execute(`
-      return await tools.call(
-        "database.invalid_result",
-        {}
-      );
-    `);
-
-    expect(result.status).toBe(Status.FAILED);
+    expect(handler).not.toHaveBeenCalled();
 
     expect(engine.activeCount).toBe(0);
+  });
+
+  it("rejects invalid registered tool results inside the governed sandbox", async () => {
+    const registryWithInvalidResult = new MockToolRegistry();
+
+    const original = registryWithInvalidResult.invoke.bind(
+      registryWithInvalidResult,
+    );
+
+    const invoke = vi
+      .spyOn(registryWithInvalidResult, "invoke")
+      .mockImplementation((name, input) => {
+        if (name === "billing.get_invoice") {
+          const resultSchema = z.strictObject({
+            count: z.number().int().nonnegative(),
+          });
+
+          return resultSchema.parse({
+            count: -1,
+          });
+        }
+
+        return original(name, input);
+      });
+
+    const governedEngine = new ExecutionEngine(() => registryWithInvalidResult);
+
+    try {
+      const result = await governedEngine.execute({
+        sessionId: SESSION_ID,
+        code: READ_SCRIPT,
+      });
+
+      expect(result).toMatchObject({
+        status: Status.FAILED,
+        error: {
+          code: ErrorCode.TOOL_ERROR,
+        },
+      });
+
+      expect(invoke).toHaveBeenCalledTimes(1);
+
+      expect(governedEngine.activeCount).toBe(0);
+
+      expect(governedEngine.suspendedCount).toBe(0);
+    } finally {
+      governedEngine.dispose();
+    }
   });
 });

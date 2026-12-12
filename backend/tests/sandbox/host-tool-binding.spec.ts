@@ -13,7 +13,7 @@ describe("Sandbox host tool binding", () => {
   beforeEach(async () => {
     registry = new MockToolRegistry();
 
-    sandbox = await QuickJsSandbox.create(registry, false);
+    sandbox = await QuickJsSandbox.create(registry);
   });
 
   afterEach(() => {
@@ -49,19 +49,25 @@ describe("Sandbox host tool binding", () => {
     });
   });
 
-  it("executes a simulated mutation tool", () => {
-    expect(
-      sandbox.evaluate(`
-        return await tools.call(
-          "billing.refund_invoice",
-          {
-            invoiceId: "INV-001",
-            amount: 4500,
-            reason: "Duplicate payment"
-          }
-        );
-      `),
-    ).toMatchObject({
+  it("executes a simulated mutation tool after approval", () => {
+    const suspended = sandbox.evaluate(`
+      return await tools.call(
+        "billing.refund_invoice",
+        {
+          invoiceId: "INV-001",
+          amount: 4500,
+          reason: "Duplicate payment"
+        }
+      );
+    `);
+
+    expect(suspended.ok).toBeNull();
+
+    if (suspended.ok !== null) {
+      throw new Error("Expected suspended execution");
+    }
+
+    expect(sandbox.approve(suspended.approval.id)).toMatchObject({
       ok: true,
       value: {
         amount: 4500,
@@ -71,29 +77,35 @@ describe("Sandbox host tool binding", () => {
     });
   });
 
-  it("supports sequential read and mutation calls", () => {
-    expect(
-      sandbox.evaluate(`
-        const invoice = await tools.call(
-          "billing.get_invoice",
-          { invoiceId: "INV-001" }
-        );
+  it("supports sequential read and approved mutation calls", () => {
+    const suspended = sandbox.evaluate(`
+      const invoice = await tools.call(
+        "billing.get_invoice",
+        { invoiceId: "INV-001" }
+      );
 
-        const refund = await tools.call(
-          "billing.refund_invoice",
-          {
-            invoiceId: invoice.invoiceId,
-            amount: invoice.amount,
-            reason: "Duplicate payment"
-          }
-        );
+      const refund = await tools.call(
+        "billing.refund_invoice",
+        {
+          invoiceId: invoice.invoiceId,
+          amount: invoice.amount,
+          reason: "Duplicate payment"
+        }
+      );
 
-        return {
-          amount: refund.amount,
-          status: refund.status
-        };
-      `),
-    ).toEqual({
+      return {
+        amount: refund.amount,
+        status: refund.status
+      };
+    `);
+
+    expect(suspended.ok).toBeNull();
+
+    if (suspended.ok !== null) {
+      throw new Error("Expected suspended execution");
+    }
+
+    expect(sandbox.approve(suspended.approval.id)).toEqual({
       ok: true,
       value: {
         amount: 4500,
@@ -113,7 +125,7 @@ describe("Sandbox host tool binding", () => {
     ).toMatchObject({
       ok: false,
       error: {
-        code: ErrorCode.SCRIPT_ERROR,
+        code: ErrorCode.POLICY_DENIED,
       },
     });
   });
@@ -129,7 +141,7 @@ describe("Sandbox host tool binding", () => {
     ).toMatchObject({
       ok: false,
       error: {
-        code: ErrorCode.SCRIPT_ERROR,
+        code: ErrorCode.POLICY_DENIED,
       },
     });
   });
@@ -216,21 +228,27 @@ describe("Sandbox host tool binding", () => {
       throw new Error("Internal confidential host details");
     });
 
-    expect(
-      sandbox.evaluate(`
-        try {
-          await tools.call(
-            "billing.get_invoice",
-            { invoiceId: "INV-001" }
-          );
-        } catch (error) {
-          return error.message;
-        }
-      `),
-    ).toEqual({
-      ok: true,
-      value: "Tool invocation failed",
+    const result = sandbox.evaluate(`
+      try {
+        await tools.call(
+          "billing.get_invoice",
+          { invoiceId: "INV-001" }
+        );
+      } catch (error) {
+        return error.message;
+      }
+    `);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: ErrorCode.TOOL_ERROR,
+      },
     });
+
+    expect(JSON.stringify(result)).not.toContain(
+      "Internal confidential host details",
+    );
   });
 
   it("does not introduce host environment capabilities", () => {
@@ -253,31 +271,38 @@ describe("Sandbox host tool binding", () => {
       },
     });
   });
-  it("preserves local variables across deferred tool calls", () => {
-    expect(
-      sandbox.evaluate(`
-        const localValue = 123;
 
-        const invoice = await tools.call(
-          "billing.get_invoice",
-          { invoiceId: "INV-001" }
-        );
+  it("preserves local variables across deferred tool calls and approval", () => {
+    const suspended = sandbox.evaluate(`
+      const localValue = 123;
 
-        const refund = await tools.call(
-          "billing.refund_invoice",
-          {
-            invoiceId: invoice.invoiceId,
-            amount: invoice.amount,
-            reason: "Duplicate payment"
-          }
-        );
+      const invoice = await tools.call(
+        "billing.get_invoice",
+        { invoiceId: "INV-001" }
+      );
 
-        return {
-          localValue,
-          refunded: refund.amount
-        };
-      `),
-    ).toEqual({
+      const refund = await tools.call(
+        "billing.refund_invoice",
+        {
+          invoiceId: invoice.invoiceId,
+          amount: invoice.amount,
+          reason: "Duplicate payment"
+        }
+      );
+
+      return {
+        localValue,
+        refunded: refund.amount
+      };
+    `);
+
+    expect(suspended.ok).toBeNull();
+
+    if (suspended.ok !== null) {
+      throw new Error("Expected suspended execution");
+    }
+
+    expect(sandbox.approve(suspended.approval.id)).toEqual({
       ok: true,
       value: {
         localValue: 123,

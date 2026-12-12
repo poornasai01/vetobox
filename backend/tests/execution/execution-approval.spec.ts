@@ -326,7 +326,7 @@ describe("Execution approval and continuation", () => {
     }
   });
 
-  it("returns a script failure if the approved tool fails", async () => {
+  it("returns a terminal tool failure if the approved tool fails", async () => {
     const suspended = await execute();
 
     vi.spyOn(registry, "invoke").mockImplementation(() => {
@@ -338,7 +338,7 @@ describe("Execution approval and continuation", () => {
     expect(result).toMatchObject({
       status: Status.FAILED,
       error: {
-        code: ErrorCode.SCRIPT_ERROR,
+        code: ErrorCode.TOOL_ERROR,
       },
     });
 
@@ -349,7 +349,7 @@ describe("Execution approval and continuation", () => {
     expect(engine.suspendedCount).toBe(0);
   });
 
-  it("allows guest code to handle an ordinary tool failure", async () => {
+  it("prevents guest catch blocks from continuing after a governed tool failure", async () => {
     const suspended = await execute(`
       try {
         await tools.call(
@@ -369,10 +369,21 @@ describe("Execution approval and continuation", () => {
       throw new Error("Host failure");
     });
 
-    expect(approve(suspended)).toMatchObject({
-      status: Status.COMPLETED,
-      result: "Tool invocation failed",
+    const result = approve(suspended);
+
+    expect(result).toMatchObject({
+      status: Status.FAILED,
+      result: null,
+      error: {
+        code: ErrorCode.TOOL_ERROR,
+      },
     });
+
+    expect(JSON.stringify(result)).not.toContain("Host failure");
+
+    expect(engine.activeCount).toBe(0);
+
+    expect(engine.suspendedCount).toBe(0);
   });
 
   it("interrupts an infinite loop after approval", async () => {

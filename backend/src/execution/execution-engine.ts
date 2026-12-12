@@ -82,7 +82,21 @@ export class ExecutionEngine {
     this.#activeCount += 1;
 
     try {
-      const sandbox = await QuickJsSandbox.create(this.#registryFactory());
+      const registry = this.#registryFactory();
+
+      const sandbox = await QuickJsSandbox.create(
+        registry,
+
+        {
+          identity: {
+            sessionId: run.sessionId,
+
+            runId: run.id,
+          },
+
+          allowedToolIds: new Set(registry.list().map((tool) => tool.id)),
+        },
+      );
 
       run.attachRuntime(sandbox);
 
@@ -215,6 +229,18 @@ export class ExecutionEngine {
       return this.#expire(entry);
     }
 
+    if (!entry.sandbox.veto(approvalId)) {
+      return this.#terminate(entry, {
+        status: ExecutionStatus.FAILED,
+
+        error: {
+          code: ExecutionErrorCode.INTERNAL_ERROR,
+
+          message: "Governance could not resolve the veto safely.",
+        },
+      });
+    }
+
     return this.#terminate(entry, {
       status: ExecutionStatus.VETOED,
       error: {
@@ -289,10 +315,17 @@ export class ExecutionEngine {
     } else {
       run.finish({
         status:
-          evaluation.error.code === ExecutionErrorCode.EXECUTION_TIMEOUT ||
-          evaluation.error.code === ExecutionErrorCode.APPROVAL_EXPIRED
-            ? ExecutionStatus.TIMED_OUT
-            : ExecutionStatus.FAILED,
+          evaluation.error.code === ExecutionErrorCode.POLICY_DENIED
+            ? ExecutionStatus.DENIED
+            : evaluation.error.code === ExecutionErrorCode.EXECUTION_TIMEOUT ||
+                evaluation.error.code === ExecutionErrorCode.APPROVAL_EXPIRED
+              ? ExecutionStatus.TIMED_OUT
+              : evaluation.error.code === ExecutionErrorCode.HUMAN_VETO
+                ? ExecutionStatus.VETOED
+                : evaluation.error.code ===
+                    ExecutionErrorCode.EXECUTION_CANCELLED
+                  ? ExecutionStatus.CANCELLED
+                  : ExecutionStatus.FAILED,
 
         error: evaluation.error,
       });
@@ -306,8 +339,20 @@ export class ExecutionEngine {
     sandbox: QuickJsSandbox,
     approval: PendingApproval,
   ): ExecutionSnapshot {
+    const approvalDuration =
+      approval.expiresAt === undefined
+        ? EXECUTION_LIMITS.approvalTimeoutMs
+        : Math.max(
+            0,
+
+            Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt),
+          );
+
     const timeout = Math.min(
       EXECUTION_LIMITS.approvalTimeoutMs,
+
+      approvalDuration,
+
       sandbox.remainingWallTimeMs,
     );
 

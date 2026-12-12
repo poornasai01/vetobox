@@ -1,10 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ExecutionEngine } from "../../src/execution/execution-engine.js";
 
@@ -105,13 +99,9 @@ describe("Database and email sandbox workflows", () => {
   it("suspends before deleting twelve inactive customers", async () => {
     const suspended = await execute(DELETE_SCRIPT);
 
-    expect(suspended.status).toBe(
-      Status.AWAITING_APPROVAL,
-    );
+    expect(suspended.status).toBe(Status.AWAITING_APPROVAL);
 
-    expect(
-      suspended.pendingApproval?.toolName,
-    ).toBe("database.delete_records");
+    expect(suspended.pendingApproval?.toolName).toBe("database.delete_records");
 
     expect(store.listCustomers()).toHaveLength(20);
   });
@@ -172,7 +162,7 @@ describe("Database and email sandbox workflows", () => {
       suspended.pendingApproval!.id,
     );
 
-    expect(result?.status).toBe(Status.FAILED);
+    expect(result?.status).toBe(Status.DENIED);
 
     expect(store.listCustomers()).toHaveLength(19);
 
@@ -182,13 +172,11 @@ describe("Database and email sandbox workflows", () => {
   it("suspends before sending a bulk notification", async () => {
     const suspended = await execute(EMAIL_SCRIPT);
 
-    expect(suspended.status).toBe(
-      Status.AWAITING_APPROVAL,
-    );
+    expect(suspended.status).toBe(Status.AWAITING_APPROVAL);
 
-    expect(
-      suspended.pendingApproval?.toolName,
-    ).toBe("email.send_bulk_notification");
+    expect(suspended.pendingApproval?.toolName).toBe(
+      "email.send_bulk_notification",
+    );
 
     expect(store.listNotifications()).toHaveLength(1);
   });
@@ -223,9 +211,9 @@ describe("Database and email sandbox workflows", () => {
 
     expect(store.listNotifications()).toHaveLength(2);
 
-    expect(
-      store.getNotification("NOTIFICATION-1")?.recipients,
-    ).toHaveLength(12);
+    expect(store.getNotification("NOTIFICATION-1")?.recipients).toHaveLength(
+      12,
+    );
 
     expect(engine.activeCount).toBe(0);
   });
@@ -257,7 +245,7 @@ describe("Database and email sandbox workflows", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 
@@ -276,7 +264,7 @@ describe("Database and email sandbox workflows", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 
@@ -294,7 +282,7 @@ describe("Database and email sandbox workflows", () => {
       suspended.pendingApproval!.id,
     );
 
-    expect(result?.status).toBe(Status.FAILED);
+    expect(result?.status).toBe(Status.DENIED);
 
     expect(store.listNotifications()).toHaveLength(1);
 

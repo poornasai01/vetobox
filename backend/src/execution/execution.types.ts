@@ -1,3 +1,5 @@
+import type { PolicyId, TrustedImpact } from "../governance/policy.types.js";
+
 export type JsonPrimitive = string | number | boolean | null;
 
 export type JsonValue =
@@ -48,9 +50,24 @@ export interface ExecutionError {
 
 export interface PendingApproval {
   readonly id: string;
+
   readonly toolName: string;
+
   readonly arguments: JsonValue;
+
   readonly requestedAt: string;
+
+  readonly sessionId?: string;
+
+  readonly runId?: string;
+
+  readonly expiresAt?: string;
+
+  readonly policyId?: PolicyId;
+
+  readonly reason?: string;
+
+  readonly impact?: TrustedImpact;
 }
 
 export interface ExecutionSnapshot {

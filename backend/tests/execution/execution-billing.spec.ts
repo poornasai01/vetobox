@@ -154,7 +154,7 @@ describe("Fixture-backed billing sandbox", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 
@@ -178,7 +178,7 @@ describe("Fixture-backed billing sandbox", () => {
       suspended.pendingApproval!.id,
     );
 
-    expect(result?.status).toBe(Status.FAILED);
+    expect(result?.status).toBe(Status.DENIED);
 
     expect(store.getCharge("CHG-002")?.refundedCents).toBe(100_000);
 
@@ -198,7 +198,7 @@ describe("Fixture-backed billing sandbox", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 

@@ -129,7 +129,7 @@ describe("DeferredToolQueue", () => {
     });
   });
 
-  it("processes requests in FIFO order", () => {
+  it("processes requests in FIFO order while enforcing approval", () => {
     const invoke = vi.spyOn(registry, "invoke");
 
     const first = queue.enqueue("billing.get_invoice", {
@@ -145,16 +145,33 @@ describe("DeferredToolQueue", () => {
     first.dispose();
     second.dispose();
 
-    queue.processNext();
-    queue.processNext();
+    expect(queue.processNext()).toBe(true);
+
+    expect(queue.processNext()).toBe(false);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
 
     expect(invoke.mock.calls[0]?.[0]).toBe("billing.get_invoice");
 
+    const approval = queue.pendingApproval;
+
+    expect(approval?.toolName).toBe("billing.refund_invoice");
+
+    expect(queue.processNext()).toBe(false);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    expect(queue.approve(approval!.id)).toBe(true);
+
+    expect(invoke).toHaveBeenCalledTimes(2);
+
     expect(invoke.mock.calls[1]?.[0]).toBe("billing.refund_invoice");
+
+    expect(queue.pendingCount).toBe(0);
   });
 
-  it("settles tool errors without exposing internal details", () => {
-    vi.spyOn(registry, "invoke").mockImplementation(() => {
+  it("terminates tool dispatch without exposing internal details", () => {
+    const invoke = vi.spyOn(registry, "invoke").mockImplementation(() => {
       throw new Error("Confidential host failure");
     });
 
@@ -163,24 +180,27 @@ describe("DeferredToolQueue", () => {
     });
 
     try {
-      queue.processNext();
+      expect(queue.processNext()).toBe(true);
 
-      const state = context.getPromiseState(handle);
+      expect(queue.terminalError).toMatchObject({
+        code: "TOOL_ERROR",
+      });
 
-      expect(state.type).toBe("fulfilled");
+      expect(JSON.stringify(queue.terminalError)).not.toContain(
+        "Confidential host failure",
+      );
 
-      if (state.type !== "fulfilled") {
-        throw new Error("Expected fulfilled error envelope");
-      }
+      expect(queue.pendingCount).toBe(0);
 
-      try {
-        expect(JSON.parse(context.getString(state.value))).toEqual({
-          ok: false,
-          error: "Tool invocation failed",
-        });
-      } finally {
-        state.value.dispose();
-      }
+      expect(queue.processNext()).toBe(false);
+
+      expect(invoke).toHaveBeenCalledTimes(1);
+
+      expect(() =>
+        queue.enqueue("billing.get_invoice", {
+          invoiceId: "INV-001",
+        }),
+      ).toThrow("Tool queue is not active");
     } finally {
       handle.dispose();
     }

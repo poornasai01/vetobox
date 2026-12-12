@@ -9,7 +9,10 @@ import {
 
 import { installHostToolBinding } from "./host-tool-binding.js";
 
-import { DeferredToolQueue } from "./deferred-tool-queue.js";
+import {
+  DeferredToolQueue,
+  type GovernedQueueOptions,
+} from "./deferred-tool-queue.js";
 
 import { MockToolRegistry } from "../tools/mock-tool-registry.js";
 
@@ -84,7 +87,8 @@ export class QuickJsSandbox implements OwnedRuntime {
 
   static async create(
     registry = new MockToolRegistry(),
-    requireApproval = true,
+
+    governance: GovernedQueueOptions | boolean = true,
   ): Promise<QuickJsSandbox> {
     const QuickJS = await getQuickJS();
 
@@ -99,8 +103,10 @@ export class QuickJsSandbox implements OwnedRuntime {
 
       const toolQueue = new DeferredToolQueue(
         context,
+
         registry,
-        requireApproval,
+
+        governance,
       );
 
       try {
@@ -120,6 +126,12 @@ export class QuickJsSandbox implements OwnedRuntime {
     }
   }
 
+  veto(approvalId: string): boolean {
+    this.#assertAlive();
+
+    return this.#toolQueue.veto(approvalId);
+  }
+
   get disposed(): boolean {
     return this.#disposed;
   }
@@ -129,7 +141,15 @@ export class QuickJsSandbox implements OwnedRuntime {
   }
 
   get remainingWallTimeMs(): number {
-    return Math.max(0, this.#wallDeadline - performance.now());
+    return Math.min(
+      this.#toolQueue.remainingWallTimeMs,
+
+      Math.max(
+        0,
+
+        this.#wallDeadline - performance.now(),
+      ),
+    );
   }
 
   evaluate(code: string): SandboxEvaluationResult {
@@ -376,6 +396,17 @@ export class QuickJsSandbox implements OwnedRuntime {
   }
 
   #resourceFailure(): SandboxEvaluationResult | null {
+    this.#toolQueue.checkExpiry();
+
+    const terminalError = this.#toolQueue.terminalError;
+
+    if (terminalError) {
+      return {
+        ok: false,
+
+        error: terminalError,
+      };
+    }
     if (this.#toolQueue.resourceLimitExceeded) {
       return this.#failure(
         ExecutionErrorCode.RESOURCE_LIMIT_EXCEEDED,
@@ -428,9 +459,23 @@ export class QuickJsSandbox implements OwnedRuntime {
     }
 
     try {
+      const value = JSON.parse(serialized) as JsonValue;
+
+      if (!this.#toolQueue.complete()) {
+        return (
+          this.#resourceFailure() ??
+          this.#failure(
+            ExecutionErrorCode.RUNTIME_ERROR,
+
+            "Governed execution could not be completed.",
+          )
+        );
+      }
+
       return {
         ok: true,
-        value: JSON.parse(serialized) as JsonValue,
+
+        value,
       };
     } catch {
       return this.#failure(

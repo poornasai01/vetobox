@@ -39,7 +39,7 @@ const WORKFLOW_SCRIPT = `
   const notification = await tools.call(
     "email.send_notification",
     {
-      recipient: "customer@example.com",
+      recipient: "customer001@example.com",
       subject: "Refund completed",
       message: "Refunded $" + refund.amount +
         " for invoice " + invoice.invoiceId
@@ -135,7 +135,7 @@ describe("Complete sandbox technical proof", () => {
     expect(second.pendingApproval).toMatchObject({
       toolName: "email.send_notification",
       arguments: {
-        recipient: "customer@example.com",
+        recipient: "customer001@example.com",
         subject: "Refund completed",
         message: "Refunded $4500 for invoice INV-001",
       },
@@ -303,7 +303,7 @@ describe("Complete sandbox technical proof", () => {
           await tools.call(
             "email.send_notification",
             {
-              recipient: "customer@example.com",
+              recipient: "customer001@example.com",
               subject: "Refund completed",
               message: "Refund was processed."
             }

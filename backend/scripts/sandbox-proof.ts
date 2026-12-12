@@ -32,7 +32,7 @@ const SCRIPT = `
   const notification = await tools.call(
     "email.send_notification",
     {
-      recipient: "customer@example.com",
+      recipient: "customer001@example.com",
       subject: "Refund completed",
       message: "Refunded $" + refund.amount
     }

@@ -375,7 +375,10 @@ describe("Phase 03 functional catalog acceptance", () => {
           `,
         });
 
-        if (registry.get(id)?.risk === "mutation") {
+        const requiresApproval =
+          id === "billing.issue_refund" || id === "database.delete_records";
+
+        if (requiresApproval) {
           expect(result.status).toBe(Status.AWAITING_APPROVAL);
 
           expect(result.pendingApproval?.toolName).toBe(id);

@@ -17,6 +17,10 @@ import {
 
 import { EnterpriseFixtureStore } from "./fixtures/enterprise-fixture-store.js";
 
+import { createTrustedImpactResolver } from "../governance/trusted-impact-resolver.js";
+
+import type { TrustedImpactResolver } from "../governance/policy-evaluator.js";
+
 export type { RegisteredTool } from "./tool-registry.js";
 
 export type ToolClassification = ToolRisk;
@@ -206,6 +210,10 @@ export class MockToolRegistry extends ToolRegistry {
     registerDatabaseTools(this, this.#store);
 
     registerEmailTools(this, this.#store);
+  }
+
+  createImpactResolver(): TrustedImpactResolver {
+    return createTrustedImpactResolver(this.#store);
   }
 
   validateMutation(name: string, input: unknown): JsonValue {

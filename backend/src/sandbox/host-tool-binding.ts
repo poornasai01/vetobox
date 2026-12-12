@@ -29,6 +29,9 @@ export function installHostToolBinding(
         if (queue.resourceLimitExceeded) {
           return failure("Tool call limit exceeded");
         }
+        if (queue.terminalError) {
+          return failure("Tool dispatch is unavailable");
+        }
         callCount += 1;
 
         if (callCount > MAX_TOOL_CALLS) {
@@ -41,6 +44,8 @@ export function installHostToolBinding(
           context.typeof(nameHandle) !== "string" ||
           context.typeof(inputHandle) !== "string"
         ) {
+          queue.rejectInvalidHostRequest();
+
           return failure("Invalid tool call arguments");
         }
 
@@ -52,10 +57,20 @@ export function installHostToolBinding(
           name.length > 128 ||
           Buffer.byteLength(serialized, "utf8") > MAX_ARGUMENT_BYTES
         ) {
+          queue.rejectInvalidHostRequest();
+
           return failure("Tool call arguments exceed the size limit");
         }
 
-        const input: unknown = JSON.parse(serialized);
+        let input: unknown;
+
+        try {
+          input = JSON.parse(serialized);
+        } catch {
+          queue.rejectInvalidHostRequest();
+
+          return failure("Invalid serialized tool arguments");
+        }
 
         return queue.enqueue(name, input);
       } catch {

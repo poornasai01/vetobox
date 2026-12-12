@@ -185,9 +185,9 @@ describe("Mid-script execution suspension", () => {
       );
     `);
 
-    expect(result.status).toBe(Status.FAILED);
+    expect(result.status).toBe(Status.DENIED);
 
-    expect(result.error?.code).toBe(ErrorCode.SCRIPT_ERROR);
+    expect(result.error?.code).toBe(ErrorCode.POLICY_DENIED);
 
     expect(result.pendingApproval).toBeUndefined();
 
