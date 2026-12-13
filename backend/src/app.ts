@@ -37,6 +37,27 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(requestIdMiddleware);
 
+  // Log only allowlisted OAuth stages and HTTP status; never URLs with
+  // queries, headers, bodies, cookies, codes, or token values.
+  const oauthStages = new Set([
+    "/authorize", "/oauth/link", "/api/oauth/link-secret",
+    "/api/oauth/inspect", "/api/oauth/consent", "/oauth/complete", "/token",
+  ]);
+  app.use((request, response, next) => {
+    const stage = request.path;
+    if (process.env.NODE_ENV === "production" && oauthStages.has(stage)) {
+      response.once("finish", () => {
+        console.info(JSON.stringify({
+          event: "oauth_stage",
+          stage,
+          status: response.statusCode,
+          requestId: response.locals.requestId,
+        }));
+      });
+    }
+    next();
+  });
+
   app.use(securityHeaders);
 
   app.use(

@@ -128,6 +128,7 @@ describe("Guest OAuth authorization", () => {
     expect(response.status).toBe(200);
 
     expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    expect(response.headers.get("content-security-policy")).toContain("form-action 'self';");
 
     const html = await response.text();
 
@@ -453,6 +454,9 @@ describe("Guest OAuth authorization", () => {
     const response = await complete(pending.transaction, pending.completionSecret);
     expect(response.status).toBe(200);
     const html = await response.text();
+    expect(response.headers.get("content-security-policy")).toContain(
+      "form-action 'self' https://claude.ai/api/mcp/auth_callback;",
+    );
     expect(html).toContain("The connection is now linked");
     expect(html).not.toContain('action="/oauth/link"');
     expect(html).toContain('action="/oauth/complete"');

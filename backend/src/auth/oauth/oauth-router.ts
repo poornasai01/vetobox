@@ -69,6 +69,7 @@ function html(
   title: string,
   body: string,
   script = "",
+  allowClaudeCallback = false,
 ): void {
   const nonce = randomBytes(24).toString("base64");
 
@@ -81,7 +82,9 @@ function html(
       "default-src 'none'; " +
       "frame-ancestors 'none'; " +
       "base-uri 'none'; " +
-      "form-action 'self'; " +
+      (allowClaudeCallback
+        ? "form-action 'self' https://claude.ai/api/mcp/auth_callback; "
+        : "form-action 'self'; ") +
       "connect-src 'self'; " +
       `script-src 'nonce-${nonce}'; ` +
       `style-src 'nonce-${nonce}'`,
@@ -255,6 +258,8 @@ references with other people.</p>
 
 <p>This transaction expires after five minutes.</p>
 `,
+    "",
+    linked,
   );
 }
 
