@@ -283,6 +283,7 @@ export class OAuthStore {
     if (entry.decision === "pending") {
       return {
         status: "pending",
+        linked: entry.sessionId !== null,
       } as const;
     }
 

@@ -193,9 +193,10 @@ environment.</p>
 
 <code>${escapeHtml(transaction)}</code>
 
-<p>Return to your original VetoBox browser.
-Open the guest authorization page and review
-this reference before approving.</p>
+<p>In your original guest browser, review this reference and click Authorize.
+Only then return here and continue.</p>
+<p>If this is your original guest browser,
+<a href="/api/oauth/consent#${escapeHtml(transaction)}" target="_blank" rel="noopener noreferrer">Review connection in a new tab</a>.</p>
 `
     : `
 <p>Open <strong>/api/oauth/consent</strong>
@@ -232,6 +233,7 @@ Link guest environment
 `
 }
 
+${linked ? `
 <form method="post" action="/oauth/complete">
 
 <input type="hidden" name="transaction"
@@ -245,6 +247,7 @@ Continue after consent
 </button>
 
 </form>
+` : ""}
 
 <p>Only authorize a connection you initiated.
 Do not share linking secrets or authorization
@@ -599,6 +602,12 @@ const decisions = document.getElementById("decisions");
 
 let reviewedTransaction = null;
 
+const reference = location.hash.slice(1);
+if (/^[A-Za-z0-9_-]{43}$/.test(reference)) {
+  input.value = reference;
+  history.replaceState(null, "", location.pathname);
+}
+
 async function post(path, body) {
   const response = await fetch(path, {
     method: "POST",
@@ -931,6 +940,8 @@ document.getElementById("deny")
           parsed.data.completionSecret,
 
           "Awaiting guest consent",
+
+          result.linked,
         );
 
         return;

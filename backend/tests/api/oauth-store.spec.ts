@@ -99,6 +99,7 @@ describe("OAuth transaction store", () => {
       ),
     ).toEqual({
       status: "pending",
+      linked: true,
     });
   });
 

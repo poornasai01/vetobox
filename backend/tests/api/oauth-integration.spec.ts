@@ -447,6 +447,21 @@ describe("Guest OAuth authorization", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  it("preserves guest binding when continuing before consent", async () => {
+    const owner = await guest();
+    const pending = await linkedTransaction(owner.cookie);
+    const response = await complete(pending.transaction, pending.completionSecret);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("The connection is now linked");
+    expect(html).not.toContain('action="/oauth/link"');
+    expect(html).toContain('action="/oauth/complete"');
+    expect(html).toContain("/api/oauth/consent#" + pending.transaction);
+    expect((await inspectTransaction(owner.cookie, pending.transaction)).status).toBe(200);
+    expect((await consent(owner.cookie, pending.transaction, "approved")).status).toBe(200);
+    expect((await complete(pending.transaction, pending.completionSecret)).status).toBe(303);
+  });
+
   it("returns access_denied after human denial", async () => {
     const owner = await guest();
 
