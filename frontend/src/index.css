@@ -3183,3 +3183,49 @@ pre[tabindex]:focus-visible,
 .ecosystem-fan .ecosystem-branch-pending .ecosystem-wire-pulse { animation-play-state: paused; opacity: 0; }
 .ecosystem-tool-pending { border-color: var(--warning); }
 .ecosystem-tool-pending::before { background: var(--warning); }
+
+/* Measured desktop branches: one path per actual card, not a column-wide wire. */
+.ecosystem-grid { position: relative; }
+.ecosystem-topology { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ecosystem-topology-branch { color: var(--text-secondary); }
+.ecosystem-topology-branch.is-connected, .ecosystem-topology-branch.is-active { color: var(--accent); }
+.ecosystem-topology-branch.is-pending { color: var(--warning); }
+.ecosystem-topology-line, .ecosystem-topology-pulse { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.ecosystem-topology-line { stroke-width: 1.5; opacity: .65; stroke-dasharray: 3 3; }
+.ecosystem-topology-branch.is-connected .ecosystem-topology-line, .ecosystem-topology-branch.is-pending .ecosystem-topology-line { stroke-dasharray: none; }
+.ecosystem-topology-branch.is-active .ecosystem-topology-line, .ecosystem-topology-branch.is-pending .ecosystem-topology-line { stroke-width: 2; opacity: 1; }
+.ecosystem-topology-pulse { stroke-width: 3; stroke-dasharray: 12 88; opacity: 1; filter: drop-shadow(0 0 3px currentColor); animation: ecosystem-flow 3s linear infinite; }
+.ecosystem-topology-branch.is-active .ecosystem-topology-pulse { animation-duration: 1.5s; }
+@media (min-width: 1101px) {
+  .ecosystem-agent-wire span { display: none; }
+}
+@media (max-width: 1100px) {
+  .ecosystem-topology { display: none; }
+  .ecosystem-column:last-child { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ecosystem-topology-pulse { display: none; animation: none; }
+}
+
+/* Bound agent density without shrinking the gateway or hiding approval runs. */
+.ecosystem-agent-heading, .ecosystem-agent-details, .ecosystem-agent-name {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.ecosystem-agent-heading, .ecosystem-agent-details { justify-content: space-between; }
+.ecosystem-agent-heading { min-height: 28px; }
+.ecosystem-agent-pagination { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); }
+.ecosystem-agent-pagination button { width: 28px; height: 28px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+.ecosystem-agent-pagination button:disabled { opacity: .4; }
+.ecosystem-agent-stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; justify-content: center; }
+.ecosystem-agent-card { align-items: stretch; }
+.ecosystem-agent-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecosystem-agent-details code { flex-shrink: 0; }
+.ecosystem-agent-card.is-compact { padding: 8px 10px; gap: 3px; }
+.ecosystem-agent-card.is-compact .ecosystem-agent-name strong { font-size: 13px; line-height: 18px; }
+.ecosystem-agent-card.is-compact .ecosystem-agent-details, .ecosystem-agent-card.is-compact small { line-height: 16px; }
+.ecosystem-agent-card.is-compact .ecosystem-agent-details span, .ecosystem-agent-card.is-compact code, .ecosystem-agent-card.is-compact small { font-size: 11px; }
+@media (min-width: 1101px) {
+  .ecosystem-grid { grid-template-rows: minmax(28px, auto) minmax(264px, auto) auto; }
+  .ecosystem-agents { display: grid; grid-template-rows: subgrid; gap: 10px; }
+  .ecosystem-agent-stack { align-self: center; }
+}

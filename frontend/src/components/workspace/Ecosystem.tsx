@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, ShieldCheck, Database, Mail, CreditCard, ArrowRight, RefreshCw, Plug } from "lucide-react";
 import type { useWorkspace } from "../../hooks/useWorkspace";
 import type { ExecutionRun } from "../../api/contracts";
@@ -23,6 +23,47 @@ const packs = [
   { domain: "email", label: "Email", icon: Mail },
 ] as const;
 
+interface WirePath { id: string; d: string; }
+
+// Measure real card edges rather than assuming equally sized or equally spaced nodes.
+function useTopologyPaths(layoutKey: string) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [paths, setPaths] = useState<WirePath[]>([]);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    let frame = 0;
+    const measure = () => {
+      const core = grid.querySelector<HTMLElement>(".ecosystem-core");
+      if (!core) return;
+      const bounds = grid.getBoundingClientRect();
+      const gateway = core.getBoundingClientRect();
+      const next = Array.from(grid.querySelectorAll<HTMLElement>("[data-wire-node]")).map(node => {
+        const rect = node.getBoundingClientRect();
+        const id = node.dataset.wireNode!;
+        const isTool = id.startsWith("tool:");
+        const x1 = (isTool ? gateway.right : rect.right) - bounds.left;
+        const y1 = (isTool ? gateway.top + gateway.height / 2 : rect.top + rect.height / 2) - bounds.top;
+        const x2 = (isTool ? rect.left : gateway.left) - bounds.left;
+        const y2 = (isTool ? rect.top + rect.height / 2 : gateway.top + gateway.height / 2) - bounds.top;
+        const mid = (x1 + x2) / 2;
+        return { id, d: `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}` };
+      });
+      setPaths(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(grid);
+    grid.querySelectorAll(".ecosystem-column, .ecosystem-core, [data-wire-node]").forEach(node => observer.observe(node));
+    schedule();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [layoutKey]);
+  return { gridRef, paths };
+}
+
 export function Ecosystem({ workspace, onConnect, onRegistry, onSimulation, canOpenRun, onOpenRun }: Props) {
   const { scope, api, connections, activity } = workspace;
   const load = useCallback((signal: AbortSignal) => api.getCatalog(signal), [api]);
@@ -37,6 +78,12 @@ useEffect(() => {
   return () => window.clearInterval(timer);
 }, []);
   const agents = connections.data?.connections ?? [];
+  const pageSize = 3;
+  const scopeKey = JSON.stringify(scope);
+  const [agentPage, setAgentPage] = useState({ scopeKey, index: 0 });
+  const pageCount = Math.max(1, Math.ceil(agents.length / pageSize));
+  const page = Math.min(agentPage.scopeKey === scopeKey ? agentPage.index : 0, pageCount - 1);
+  const visibleAgents = agents.slice(page * pageSize, (page + 1) * pageSize);
   const hasInitializedAgent = agents.some(agent => {
     const status = connectionStatus(agent, now);
     return status === "initialized" || status === "recently_active";
@@ -45,6 +92,13 @@ useEffect(() => {
   const runs = [...(activity.data?.runs ?? [])].sort((a, b) => Number(b.status === "AWAITING_APPROVAL") - Number(a.status === "AWAITING_APPROVAL"));
   const pendingDomains = new Set(runs.flatMap(run => run.status === "AWAITING_APPROVAL" && run.pendingApproval ? [run.pendingApproval.toolId.split(".")[0]] : []));
   const activeConnections = new Set(runs.filter(run => run.source === "mcp" && run.connectionId).map(run => run.connectionId));
+  const pendingConnections = new Set(runs.filter(run => run.source === "mcp" && run.status === "AWAITING_APPROVAL").map(run => run.connectionId));
+  const initializedConnections = new Set(agents.filter(agent => {
+    const status = connectionStatus(agent, now);
+    return status === "initialized" || status === "recently_active";
+  }).map(agent => agent.connectionId));
+  const layoutKey = JSON.stringify([scope, visibleAgents.map(agent => agent.connectionId), agents.length, Boolean(connections.data), Boolean(catalog.data), activeConnections.size, connections.loading, catalog.loading, connections.error, catalog.error]);
+  const { gridRef, paths } = useTopologyPaths(layoutKey);
   const running = runs.some(run => run.status === "RUNNING" || run.status === "CREATED");
 
   return (
@@ -63,18 +117,38 @@ useEffect(() => {
           <Button disabled={!scope || connections.loading || activity.loading || catalog.loading} onClick={() => { connections.reload(); activity.reload(); catalog.reload(); }}><RefreshCw size={14} /> Refresh</Button>
         </div>
         {!scope ? <p role="status">Connect your operator session to view the ecosystem.</p> : (
-          <div className="ecosystem-grid">
+          <div className="ecosystem-grid" ref={gridRef}>
+            <svg className="ecosystem-topology" aria-hidden="true">
+              {paths.filter(({ id }) => id.startsWith("tool:") || (id === "agent:empty" ? agents.length === 0 : visibleAgents.some(agent => id === `agent:${agent.connectionId}`))).map(({ id, d }, index) => {
+                const isTool = id.startsWith("tool:");
+                const connectionId = id.slice(6);
+                const connected = isTool || initializedConnections.has(connectionId);
+                const awaiting = isTool ? pendingDomains.has(id.slice(5)) : pendingConnections.has(connectionId);
+                const active = !isTool && activeConnections.has(connectionId);
+                return <g key={id} className={`ecosystem-topology-branch${connected ? " is-connected" : ""}${active ? " is-active" : ""}${awaiting ? " is-pending" : ""}`}>
+                  <path className="ecosystem-topology-line" d={d} pathLength={100} />
+                  {connected && !awaiting && <path className="ecosystem-topology-pulse" d={d} pathLength={100} style={{ animationDelay: `${index * -0.65}s` }} />}
+                </g>;
+              })}
+            </svg>
             <section className="ecosystem-column ecosystem-agents" aria-label="AI connections">
-              <h3>AI agents</h3>
-              <QueryStatus loading={connections.loading} error={connections.error} onRetry={connections.reload} />
-              {connections.data && agents.length === 0 && <div className="ecosystem-node"><Bot size={22} /><strong>No AI connected</strong><p>Use your own AI client to submit governed scripts.</p></div>}
-              {agents.map(agent => <div className={`ecosystem-node${activeConnections.has(agent.connectionId) ? " ecosystem-agent-active" : ""}`} key={agent.connectionId}>
-                <Bot size={20} /><strong>{agent.clientName}</strong>
-                <span className="ecosystem-state">{connectionStatus(agent, now).replaceAll("_", " ")}</span>
-                <small>{agent.identityVerification.replaceAll("_", " ")} · {agent.authenticationMethod}</small>
-                {activeConnections.has(agent.connectionId) && <small>Active execution reported</small>}
-                <code title={agent.connectionId}>{agent.connectionId.slice(0, 12)}</code>
-              </div>)}
+              <div className="ecosystem-agent-heading">
+                <h3>AI agents{connections.data ? ` (${agents.length})` : ""}</h3>
+                {pageCount > 1 && <div className="ecosystem-agent-pagination" aria-label="Agent pages">
+                  <button type="button" aria-label="Previous agent page" disabled={page === 0} onClick={() => setAgentPage({ scopeKey, index: page - 1 })}>‹</button>
+                  <span aria-live="polite">{page + 1}/{pageCount}</span>
+                  <button type="button" aria-label="Next agent page" disabled={page + 1 === pageCount} onClick={() => setAgentPage({ scopeKey, index: page + 1 })}>›</button>
+                </div>}
+              </div>
+              <div className="ecosystem-agent-stack">
+                <QueryStatus loading={connections.loading} error={connections.error} onRetry={connections.reload} />
+                {connections.data && agents.length === 0 && <div className="ecosystem-node" data-wire-node="agent:empty"><Bot size={22} /><strong>No AI connected</strong><p>Use your own AI client to submit governed scripts.</p></div>}
+                {visibleAgents.map(agent => <div className={`ecosystem-node ecosystem-agent-card${agents.length > 1 ? " is-compact" : ""}${activeConnections.has(agent.connectionId) ? " ecosystem-agent-active" : ""}`} key={agent.connectionId} data-wire-node={`agent:${agent.connectionId}`}>
+                  <div className="ecosystem-agent-name"><Bot size={18} /><strong title={agent.clientName}>{agent.clientName}</strong></div>
+                  <div className="ecosystem-agent-details"><span className="ecosystem-state">{pendingConnections.has(agent.connectionId) ? "Approval required" : activeConnections.has(agent.connectionId) ? "Execution active" : connectionStatus(agent, now).replaceAll("_", " ")}</span><code title={agent.connectionId}>{agent.connectionId.slice(0, 8)}</code></div>
+                  <small>{agent.identityVerification.replaceAll("_", " ")} · {agent.authenticationMethod}</small>
+                </div>)}
+              </div>
               <Button onClick={onConnect}><Plug size={14} /> Add connection</Button>
             </section>
             <div className={`ecosystem-wire ecosystem-agent-wire${hasInitializedAgent ? " ecosystem-wire-connected" : ""}`} aria-hidden="true"><span /></div>
@@ -97,20 +171,12 @@ useEffect(() => {
               <div className="ecosystem-tool-body">
               <QueryStatus loading={catalog.loading} error={catalog.error} onRetry={catalog.reload} />
               {catalog.data && <div className="ecosystem-tool-stack">
-                <svg className="ecosystem-fan" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
-                  {["M0 150 C48 150 45 50 100 50", "M0 150 H100", "M0 150 C48 150 45 250 100 250"].map((path, index) => (
-                    <g key={path} className={pendingDomains.has(packs[index].domain) ? "ecosystem-branch-pending" : undefined}>
-                      <path d={path} />
-                      <path className="ecosystem-wire-pulse" d={path} pathLength={100} style={{ animationDelay: `${index * -1.2}s` }} />
-                    </g>
-                  ))}
-                </svg>
                 {packs.map(pack => {
                 const tools = catalog.data!.tools.filter(tool => tool.domain === pack.domain);
                 const Icon = pack.icon;
                 const reads = tools.filter(tool => tool.risk === "read").length;
                 const mutations = tools.filter(tool => tool.risk === "mutation").length;
-                return <div className={`ecosystem-node ecosystem-tool-node${pendingDomains.has(pack.domain) ? " ecosystem-tool-pending" : ""}`} key={pack.domain}>
+                return <div className={`ecosystem-node ecosystem-tool-node${pendingDomains.has(pack.domain) ? " ecosystem-tool-pending" : ""}`} key={pack.domain} data-wire-node={`tool:${pack.domain}`}>
                   <Icon size={22} />
                   <div><strong>{pack.label}</strong><span>{tools.length} tools · Simulated</span><small>{reads} {reads === 1 ? "read" : "reads"} · {mutations} {mutations === 1 ? "mutation" : "mutations"}</small></div>
                 </div>;
