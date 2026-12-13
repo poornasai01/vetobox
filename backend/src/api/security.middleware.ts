@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import type { Request, Response, RequestHandler } from "express";
 
 export const HTTP_BODY_LIMIT = "512kb";
@@ -24,6 +26,8 @@ interface RateDecision {
 
 export interface SecurityOptions {
   readonly allowedOrigins: readonly string[];
+
+  readonly proxyMode?: "direct" | "railway";
 
   readonly resolveSessionId?: (request: Request) => string | null;
 
@@ -192,6 +196,22 @@ export const securityHeaders: RequestHandler = (_request, response, next) => {
   next();
 };
 
+// Railway mode is only for a service reachable exclusively through trusted HTTP ingress.
+// Never enable it with untrusted private callers or a public TCP proxy.
+export function resolveRateLimitIp(
+  request: Pick<Request, "socket" | "headers">,
+  mode: "direct" | "railway",
+): string {
+  const forwarded = request.headers["x-real-ip"];
+  if (mode === "railway" && typeof forwarded === "string" && !forwarded.includes("%") && isIP(forwarded)) {
+    // Normalize equivalent IPv6 spellings so they share a bucket.
+    return isIP(forwarded) === 6
+      ? new URL(`http://[${forwarded}]/`).hostname
+      : forwarded;
+  }
+  return request.socket.remoteAddress ?? "unknown";
+}
+
 export function createSecurityMiddleware(
   options: SecurityOptions,
 ): RequestHandler {
@@ -232,10 +252,7 @@ export function createSecurityMiddleware(
 
     const path = request.path.toLowerCase();
 
-    // Do not trust arbitrary forwarding headers.
-    // Proxy trust must be configured explicitly
-    // when deployment topology is known.
-    const ip = request.socket.remoteAddress ?? "unknown";
+    const ip = resolveRateLimitIp(request, options.proxyMode ?? "direct");
 
     if (!enforceRate(request, response, "ip:" + ip, MAX_IP_REQUESTS)) {
       return;

@@ -30,6 +30,10 @@ export interface ApplicationOptions {
   readonly allowedOrigins?: readonly string[];
 
   readonly publicOrigin?: string;
+
+  readonly frontendDist?: string;
+
+  readonly proxyMode?: "direct" | "railway";
 }
 
 export function createApplication(options: ApplicationOptions) {
@@ -100,6 +104,10 @@ export function createApplication(options: ApplicationOptions) {
     const app = createApp({
       sessionRouter,
 
+      ...(options.frontendDist !== undefined
+        ? { frontendDist: options.frontendDist }
+        : {}),
+
       ...(oauth
         ? {
             oauthRouter: oauth.router,
@@ -111,6 +119,7 @@ export function createApplication(options: ApplicationOptions) {
       mcpRouter: gateway.router,
 
       security: {
+        proxyMode: options.proxyMode ?? "direct",
         allowedOrigins: [
           ...(options.allowedOrigins ?? []),
 

@@ -1,15 +1,25 @@
+import { accessSync, constants } from "node:fs";
+
+import { fileURLToPath } from "node:url";
+
 import { homedir } from "node:os";
 
 import { join } from "node:path";
 
 import { createApplication } from "./application.js";
 
+import { validateProductionConfiguration } from "./config/production.js";
+
 import { parseEnvironment } from "./config/env.js";
 
 const env = parseEnvironment(process.env);
 
+const production = env.NODE_ENV === "production"
+  ? validateProductionConfiguration(process.env)
+  : undefined;
+
 const databasePath =
-  process.env.VETOBOX_DATABASE_PATH ??
+  production?.databasePath ?? process.env.VETOBOX_DATABASE_PATH ??
   join(homedir(), ".vetobox", "vetobox.sqlite");
 
 const allowedOrigins = (
@@ -28,11 +38,22 @@ const allowedOrigins = (
   .filter(Boolean);
 
 const publicOrigin =
-  process.env.VETOBOX_PUBLIC_ORIGIN ??
+  production?.publicOrigin ?? process.env.VETOBOX_PUBLIC_ORIGIN ??
   (env.NODE_ENV === "production" ? undefined : `http://127.0.0.1:${env.PORT}`);
 
+const frontendDist = env.NODE_ENV === "production"
+  ? fileURLToPath(new URL("../../frontend/dist/", import.meta.url))
+  : undefined;
+
+if (frontendDist !== undefined) {
+  accessSync(join(frontendDist, "index.html"), constants.R_OK);
+}
+
 const application = createApplication({
+  ...(frontendDist !== undefined ? { frontendDist } : {}),
+
   databasePath,
+  proxyMode: production?.proxyMode ?? "direct",
 
   secureCookies: env.NODE_ENV === "production",
   allowedOrigins,

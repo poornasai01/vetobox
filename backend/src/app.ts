@@ -1,4 +1,5 @@
 import express, { type Router } from "express";
+import { join } from "node:path";
 
 import { healthRouter } from "./api/health.router.js";
 
@@ -23,6 +24,8 @@ export interface AppOptions {
   readonly security?: SecurityOptions;
 
   readonly oauthRouter?: Router;
+
+  readonly frontendDist?: string;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -68,6 +71,50 @@ export function createApp(options: AppOptions = {}) {
 
   if (options.mcpRouter) {
     app.use("/mcp", options.mcpRouter);
+  }
+
+  if (options.frontendDist !== undefined) {
+    const frontendDist = options.frontendDist;
+
+    // Only the built browser entry point gets a browser-compatible CSP.
+    // API, OAuth and MCP responses retain their existing security headers.
+    app.get("/", (_request, response) => {
+      response.set("Content-Security-Policy", [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join("; "));
+      response.sendFile("index.html", {
+        root: frontendDist,
+        cacheControl: false,
+      });
+    });
+
+    app.use("/assets", express.static(join(frontendDist, "assets"), {
+      index: false,
+      redirect: false,
+      dotfiles: "ignore",
+      immutable: true,
+      maxAge: "1y",
+      setHeaders: (response) => {
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      },
+    }));
+
+    for (const file of ["favicon.svg", "icons.svg"]) {
+      app.get(`/${file}`, (_request, response) => {
+        response.sendFile(file, {
+          root: frontendDist,
+          cacheControl: false,
+        });
+      });
+    }
   }
 
   app.use(notFoundHandler);
