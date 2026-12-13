@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import {
   Activity,
@@ -18,7 +18,6 @@ import {
   Plug,
   Shield,
   ShieldCheck,
-  Sparkles,
   Sun,
   Terminal,
 } from "lucide-react";
@@ -39,13 +38,15 @@ import { ApprovalPanel } from "./components/execution/ApprovalPanel";
 
 import type { ExecutionRun } from "./api/contracts";
 
-import { ToolRegistry } from "./components/workspace/ToolRegistry";
+import { Ecosystem } from "./components/workspace/Ecosystem";
 
-import { AuditHistory } from "./components/workspace/AuditHistory";
+const ToolRegistry = lazy(() => import("./components/workspace/ToolRegistry").then(module => ({ default: module.ToolRegistry })));
 
-import { PoliciesView } from "./components/workspace/PoliciesView";
+const AuditHistory = lazy(() => import("./components/workspace/AuditHistory").then(module => ({ default: module.AuditHistory })));
 
-import { McpConnect } from "./components/workspace/McpConnect";
+const PoliciesView = lazy(() => import("./components/workspace/PoliciesView").then(module => ({ default: module.PoliciesView })));
+
+const McpConnect = lazy(() => import("./components/workspace/McpConnect").then(module => ({ default: module.McpConnect })));
 
 import { scenarios } from "./playground/scenarios";
 
@@ -56,11 +57,12 @@ import { GlassPanel } from "./components/ui/GlassPanel";
 import { EmptyState } from "./components/ui/EmptyState";
 
 const navigation = [
+  { id: "ecosystem", label: "Overview", icon: Activity, description: "Monitor your governed AI connections." },
   {
     id: "playground",
-    label: "Playground",
+    label: "Instant simulation",
     icon: Terminal,
-    description: "Execute governed agent workflows.",
+    description: "Run predefined governed scripts against simulated tools.",
   },
   {
     id: "registry",
@@ -94,7 +96,7 @@ const navigation = [
   },
 ] as const;
 
-type WorkspaceView = (typeof navigation)[number]["id"];
+type WorkspaceView = (typeof navigation)[number]["id"] | "inspection";
 
 const sessionIndicators = {
   loading: {
@@ -140,15 +142,14 @@ function App() {
 
   const { theme, toggleTheme } = useTheme();
 
-  const [view, setView] = useState<WorkspaceView>("playground");
+  const [view, setView] = useState<WorkspaceView>("ecosystem");
 
   const [collapsed, setCollapsed] = useState(false);
 
   const [showHelp, setShowHelp] = useState(false);
 
-  const composerRef = useRef<HTMLTextAreaElement>(null);
-
-  const activeView = navigation.find((item) => item.id === view)!;
+  const activeView = navigation.find((item) => item.id === view) ?? { label: "Execution inspection", icon: Activity, description: "Inspect a governed execution." };
+  const inspection = view === "inspection" || (view === "playground" && Boolean(run && !state.submittedCode));
 
   function canOpenAuditRun(runId: string): boolean {
     return Boolean(
@@ -172,15 +173,13 @@ function App() {
       run: selected,
     });
 
-    setView("playground");
+    setView("inspection");
   }
 
   function focusPlayground(): void {
     setView("playground");
 
-    window.requestAnimationFrame(() => {
-      composerRef.current?.focus();
-    });
+
   }
 
   return (
@@ -429,85 +428,28 @@ function App() {
                 transition={{
                   duration: 0.2,
                 }}
-                onAnimationComplete={() => {
-                  if (view === "playground") {
-                    // The composer remains
-                    // available for keyboard input.
-                  }
-                }}
+
               >
-                {view === "playground" ? (
+                {view === "ecosystem" ? (
+                  <Ecosystem workspace={workspace} onConnect={() => setView("mcp")} onRegistry={() => setView("registry")} onSimulation={() => setView("playground")} canOpenRun={canOpenAuditRun} onOpenRun={openAuditRun} />
+                ) : view === "playground" || view === "inspection" ? (
                   <>
                     <div className="workspace-intro">
                       <div>
-                        <div className="eyebrow">
-                          <Sparkles size={13} />
-                          Agent playground
-                        </div>
-
-                        <h1>
-                          Intelligence meets
-                          <span className="heading-accent"> control.</span>
-                        </h1>
-
-                        <p className="intro-description">
-                          Let agents act. Keep humans in control.
-                        </p>
+                        <div className="eyebrow"><Activity size={13} /> Governance workspace</div>
+                        <h1>{inspection ? "Execution inspection" : "Instant simulation"}</h1>
+                        <p className="intro-description">{inspection ? "Review the selected server execution and its human approval decisions." : "Run a predefined script against simulated enterprise tools. No external AI is used."}</p>
                       </div>
-
-                      <Button variant="primary" onClick={focusPlayground}>
-                        Try VetoBox
-                        <ArrowRight size={16} />
-                      </Button>
+                      <Button onClick={() => setView("ecosystem")}>Back to overview <ArrowRight size={16} /></Button>
                     </div>
 
                     <GlassPanel className="composer-panel">
-                      {run && !state.submittedCode && (
-                        <div className="objective-notice" role="status">
-                          Recovered server execution. Its original objective and
-                          JavaScript are unavailable. The composer below
-                          describes the next selected scenario.
-                        </div>
-                      )}
-                      <div className="composer-heading">
-                        <label htmlFor="agent-objective">Agent objective</label>
-
-                        <span className="muted-label">Instant simulation</span>
-                      </div>
-
-                      <textarea
-                        id="agent-objective"
-                        ref={composerRef}
-                        className="objective-input"
-                        value={playground.objective}
-                        onChange={(event) =>
-                          playground.setObjective(event.target.value)
-                        }
-                        disabled={playground.busy || playground.activeRun}
-                        placeholder="Describe what your agent should do..."
-                        spellCheck={false}
-                        rows={3}
-                      />
-
-                      {!playground.objectiveMatches && (
-                        <div className="objective-notice" role="status">
-                          <span>
-                            Custom objectives require Live AI mode. Instant
-                            simulation uses predefined scenario scripts.
-                          </span>
-
-                          <Button
-                            variant="ghost"
-                            onClick={playground.restoreObjective}
-                            disabled={playground.busy || playground.activeRun}
-                          >
-                            Restore objective
-                          </Button>
-                        </div>
-                      )}
-
+                      {!inspection && <>
+                        <div className="composer-heading"><span>Demonstration scenario</span><span className="muted-label">Predefined script</span></div>
+                        <p className="intro-description">{playground.scenario?.description}</p>
+                      </>}
                       <div className="composer-toolbar">
-                        <div className="composer-options">
+                        {!inspection && <div className="composer-options">
                           <select
                             className="workspace-select"
                             aria-label="Demonstration scenario"
@@ -523,7 +465,7 @@ function App() {
                               </option>
                             ))}
                           </select>
-                        </div>
+                        </div>}
 
                         <div className="execution-actions">
                           {playground.activeRun ? (
@@ -545,7 +487,7 @@ function App() {
                                 ? "Cancelling…"
                                 : "Cancel run"}
                             </Button>
-                          ) : (
+                          ) : !inspection ? (
                             <Button
                               variant="primary"
                               disabled={!playground.canRun}
@@ -562,19 +504,21 @@ function App() {
 
                               {playground.operation === "submit"
                                 ? "Submitting…"
-                                : "Run agent"}
+                                : "Run simulation"}
                             </Button>
-                          )}
+                          ) : null}
                         </div>
                       </div>
 
+                      {inspection && (!run || run.terminal) && (
+                        <Button disabled={!workspace.scope || playground.busy || playground.recoveryRequired} onClick={() => {
+                          if (!workspace.scope || playground.busy || playground.recoveryRequired || (run && !run.terminal)) return;
+                          workspace.dispatch({ type: "RUN_CLEARED", scope: workspace.scope });
+                          setView("playground");
+                        }}>Start a new simulation</Button>
+                      )}
                       <div className="execution-mode-note">
-                        <span>
-                          Predefined scripts · Real governed execution ·
-                          Simulated enterprise data
-                        </span>
-
-                        <span>Live AI — Coming soon</span>
+                        <span>{inspection ? (run?.source === "mcp" ? "External MCP execution" : "Operator or legacy execution") : "Predefined scripts · Simulated enterprise data"}</span>
                       </div>
 
                       {playground.recoveryRequired && (
@@ -751,7 +695,7 @@ function App() {
                               description={
                                 playground.operation === "submit"
                                   ? "Waiting for a response from the governed sandbox."
-                                  : "Select a scenario and run the agent."
+                                  : inspection ? "Select an active execution from Overview." : "Select a scenario and run the simulation."
                               }
                             />
                           </>
@@ -793,6 +737,7 @@ function App() {
                       <CodeViewer
                         key={`${state.generation}:${run?.runId ?? "empty"}`}
                         code={state.submittedCode}
+                        unavailable={Boolean(run && !state.submittedCode)}
                         pendingTool={
                           run?.status === "AWAITING_APPROVAL"
                             ? (run.pendingApproval?.toolId ?? null)
@@ -827,7 +772,7 @@ function App() {
                         />
                       </GlassPanel>
                     ) : (
-                      <div key={`${state.generation}:${view}`}>
+                      <div key={`${state.generation}:${view}`}><Suspense fallback={<p role="status">Loading workspace…</p>}>
                         {view === "registry" ? (
                           <ToolRegistry api={workspace.api} />
                         ) : view === "audit" ? (
@@ -839,7 +784,7 @@ function App() {
                         ) : view === "policies" ? (
                           <PoliciesView api={workspace.api} />
                         ) : view === "mcp" ? (
-                          <McpConnect api={workspace.api} />
+                          <McpConnect workspace={workspace} />
                         ) : (
                           <GlassPanel>
                             <EmptyState
@@ -858,13 +803,13 @@ function App() {
 
                             <div className="empty-state-action">
                               <Button onClick={focusPlayground}>
-                                Open playground
+                                Open instant simulation
                                 <ArrowRight size={15} />
                               </Button>
                             </div>
                           </GlassPanel>
                         )}
-                      </div>
+                      </Suspense></div>
                     )}
                   </>
                 )}

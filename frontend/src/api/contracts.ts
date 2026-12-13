@@ -54,6 +54,10 @@ export const executionSchema = z
 
     latestEventId: countSchema.optional(),
 
+    connectionId: z.uuid().nullable().optional(),
+
+    source: z.enum(["mcp", "operator_or_legacy"]).optional(),
+
     status: executionStatusSchema,
 
     terminal: z.boolean(),
@@ -79,6 +83,10 @@ export const executionSchema = z
     pendingApproval: pendingApprovalSchema.nullable().optional(),
   })
   .superRefine((run, context) => {
+    if (run.source !== undefined && ((run.source === "mcp" && !run.connectionId) || (run.source === "operator_or_legacy" && run.connectionId !== null))) {
+      context.addIssue({ code: "custom", path: ["connectionId"], message: "Inconsistent execution source." });
+    }
+
     const terminal = !["CREATED", "RUNNING", "AWAITING_APPROVAL"].includes(
       run.status,
     );
@@ -118,6 +126,50 @@ export const executionHistorySchema = z.object({
 });
 
 export type ExecutionHistory = z.infer<typeof executionHistorySchema>;
+
+export const agentConnectionSchema = z.object({
+  connectionId: z.uuid(),
+  clientName: z.string().min(1).max(64),
+  authenticationMethod: z.enum(["oauth", "pairing"]),
+  identityVerification: z.enum(["registered_client", "self_reported", "unknown"]),
+  createdAt: timestampSchema,
+  expiresAt: timestampSchema,
+  initializedAt: timestampSchema.nullable(),
+  lastSeenAt: timestampSchema.nullable(),
+  status: z.enum(["authorized", "initialized"]),
+}).superRefine((connection, context) => {
+  if ((connection.status === "initialized") !== (connection.initializedAt !== null)) {
+    context.addIssue({ code: "custom", path: ["status"], message: "Inconsistent connection initialization." });
+  }
+  if (Date.parse(connection.expiresAt) <= Date.parse(connection.createdAt)) {
+    context.addIssue({ code: "custom", path: ["expiresAt"], message: "Invalid connection lifetime." });
+  }
+});
+
+export type AgentConnection = z.infer<typeof agentConnectionSchema>;
+
+export const agentConnectionsSchema = z.object({
+  connections: z.array(agentConnectionSchema).max(8),
+}).refine(({ connections }) => new Set(connections.map((item) => item.connectionId)).size === connections.length,
+  { message: "Duplicate connection identifier." });
+
+export const activeRunsSchema = z.object({
+  runs: z.array(executionSchema).max(8),
+  pendingApprovalCount: countSchema,
+}).superRefine(({ runs, pendingApprovalCount }, context) => {
+  if (runs.some((run) => run.terminal || run.latestEventId === undefined || run.source === undefined || run.connectionId === undefined)) {
+    context.addIssue({ code: "custom", path: ["runs"], message: "Invalid active execution snapshot." });
+  }
+  if (new Set(runs.map((run) => run.runId)).size !== runs.length) {
+    context.addIssue({ code: "custom", path: ["runs"], message: "Duplicate run identifier." });
+  }
+  if (runs.filter((run) => run.status === "AWAITING_APPROVAL").length !== pendingApprovalCount) {
+    context.addIssue({ code: "custom", path: ["pendingApprovalCount"], message: "Inconsistent pending approval count." });
+  }
+});
+
+export type ActiveRuns = z.infer<typeof activeRunsSchema>;
+
 
 export const approvalDecisionSchema = z.enum(["APPROVE", "VETO"]);
 

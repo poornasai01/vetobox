@@ -6,12 +6,16 @@ import {
   KeyRound,
   LoaderCircle,
   Plug,
+  RefreshCw,
+  Unplug,
   ShieldCheck,
 } from "lucide-react";
 
 import { ApiError } from "../../api/client";
 
-import type { ApiClient } from "../../api/client";
+import type { useWorkspace } from "../../hooks/useWorkspace";
+import { connectionStatus } from "../../state/connection-state";
+import { QueryStatus } from "./QueryStatus";
 
 import type { PairingSecret } from "../../api/contracts";
 
@@ -24,10 +28,56 @@ import { Button } from "../ui/Button";
 import { GlassPanel } from "../ui/GlassPanel";
 
 interface McpConnectProps {
-  api: ApiClient;
+  workspace: ReturnType<typeof useWorkspace>;
 }
 
-export function McpConnect({ api }: McpConnectProps) {
+export function McpConnect({ workspace }: McpConnectProps) {
+  const { api, connections, activity } = workspace;
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [connectionMessage, setConnectionMessage] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const revokeRef = useRef<AbortController | null>(null);
+  const reloadConnections = connections.reload;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    reloadConnections();
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.clearInterval(timer);
+      revokeRef.current?.abort();
+    };
+  }, [reloadConnections]);
+
+  async function disconnect(connectionId: string) {
+    if (revokeRef.current || confirmId !== connectionId) return;
+    const controller = new AbortController();
+    revokeRef.current = controller;
+    setRevoking(connectionId);
+    setConnectionMessage(null);
+    setConnectionError(null);
+    try {
+      await api.revokeConnection(connectionId, controller.signal);
+      if (!controller.signal.aborted) {
+        setConnectionMessage("Connection revoked by the server.");
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setConnectionError(failure instanceof ApiError && failure.status === 404
+          ? "Connection is no longer available. The list will refresh."
+          : "Disconnection could not be confirmed. Refresh and review the connection before retrying.");
+      }
+    } finally {
+      if (revokeRef.current === controller) revokeRef.current = null;
+      if (!controller.signal.aborted) {
+        setRevoking(null);
+        setConfirmId(null);
+        connections.reload();
+        activity.reload();
+      }
+    }
+  }
+
   const [pairing, setPairing] = useState<PairingSecret | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -36,8 +86,6 @@ export function McpConnect({ api }: McpConnectProps) {
 
   const [copied, setCopied] = useState(false);
 
-  const [now, setNow] = useState(() => Date.now());
-
   const requestRef = useRef<AbortController | null>(null);
 
   const baseUrl = import.meta.env.DEV
@@ -45,6 +93,7 @@ export function McpConnect({ api }: McpConnectProps) {
     : window.location.origin;
 
   const endpoint = `${baseUrl}/mcp`;
+  const hosted = !import.meta.env.DEV && window.location.protocol === "https:";
 
   const redemptionEndpoint = `${baseUrl}/api/session/redeem`;
 
@@ -138,8 +187,51 @@ export function McpConnect({ api }: McpConnectProps) {
     <div className="workspace-data-stack">
       <GlassPanel>
         <div className="workspace-data-header">
+          <div><h2>AI connections</h2><p>Manage individual grants in this guest workspace.</p></div>
+          <Button disabled={connections.loading || revoking !== null} onClick={connections.reload}><RefreshCw size={14} /> Refresh</Button>
+        </div>
+        <QueryStatus loading={connections.loading} error={connections.error} onRetry={connections.reload} />
+        {connections.data?.connections.length === 0 && <p className="workspace-data-note">No AI connections authorized yet.</p>}
+        <div className="workspace-data-stack">
+          {connections.data?.connections.map(connection => (
+            <div className="workspace-data-card" key={connection.connectionId}>
+              <strong>{connection.clientName}</strong>
+              <span className="ecosystem-state">{connectionStatus(connection, now).replaceAll("_", " ")}</span>
+              <p>{connection.authenticationMethod} · {connection.identityVerification.replaceAll("_", " ")}</p>
+              <code className="connector-name">{connection.connectionId}</code>
+              <p>Expires: {new Date(connection.expiresAt).toLocaleString()}</p>
+              <p>Last observed: {connection.lastSeenAt ? new Date(connection.lastSeenAt).toLocaleString() : "Not observed"}</p>
+              {confirmId === connection.connectionId ? <>
+                <p>Revoke this grant and cancel its outstanding executions? Previously committed effects remain.</p>
+                <div className="workspace-pagination">
+                  <Button variant="danger" disabled={revoking !== null} onClick={() => void disconnect(connection.connectionId)}>{revoking === connection.connectionId ? "Disconnecting…" : "Confirm disconnect"}</Button>
+                  <Button disabled={revoking !== null} onClick={() => setConfirmId(null)}>Cancel</Button>
+                </div>
+              </> : <Button variant="secondary" disabled={revoking !== null} onClick={() => { setConfirmId(connection.connectionId); setConnectionMessage(null); setConnectionError(null); }}><Unplug size={14} /> Disconnect</Button>}
+            </div>
+          ))}
+        </div>
+        {connectionMessage && <p role="status">{connectionMessage}</p>}
+        {connectionError && <p className="run-error" role="alert">{connectionError}</p>}
+        <p className="workspace-data-note">Authorization does not prove client initialization or a live socket. Client labels are not verified platform identities. Reconnect by authorizing a new grant.</p>
+      </GlassPanel>
+      <GlassPanel>
+        <div className="workspace-data-header"><div><h2>Connect Claude (native OAuth)</h2><p>Primary native client target. Hosted interoperability has not yet been verified.</p></div><ShieldCheck size={22} /></div>
+        {!hosted && <p className="workspace-data-note">Native cloud clients require a reachable HTTPS deployment with the canonical public origin configured. Use generic pairing for local testing.</p>}
+        {hosted && <div className="workspace-data-card"><span className="approval-field-label">Hosted MCP endpoint</span><code className="connector-name">{endpoint}</code><a className="vb-button vb-button--secondary" href="/api/oauth/consent" target="_blank" rel="noopener noreferrer">Open guest authorization page</a></div>}
+        <ol className="workspace-data-stack">
+          <li>In a compatible Claude connector configuration, add the hosted MCP endpoint. If asked for a public OAuth client ID, use <code>vetobox-claude</code>. No client secret is configured.</li>
+          <li>Open the guest authorization page in your original VetoBox browser and generate a temporary linking secret.</li>
+          <li>Enter that secret only in the VetoBox authorization form opened by the AI client. Copy the authorization reference shown after linking.</li>
+          <li>Return to the original guest authorization page, inspect the reference and review the client and callback before approving or denying.</li>
+          <li>Return to the authorization tab and continue. Refresh AI connections here to check authorization and initialization.</li>
+        </ol>
+        <p className="workspace-data-note">Never paste linking secrets into AI chat. No internal LLM key is required. If your client cannot complete this flow, use the generic MCP pairing option below.</p>
+      </GlassPanel>
+      <GlassPanel>
+        <div className="workspace-data-header">
           <div>
-            <h2>Connect an external agent</h2>
+            <h2>Generic MCP client pairing</h2>
 
             <p>
               Authenticate an MCP client without exposing your browser session
@@ -348,8 +440,9 @@ export function McpConnect({ api }: McpConnectProps) {
 
             <p>
               For sensitive operations, inspect the pending execution through
-              Audit History. Do not resubmit a script simply because human
-              approval is pending.
+              Overview or Audit History. Retain the run ID and call
+              get_execution_status after the operator decides. Do not resubmit
+              the script simply because human approval is pending.
             </p>
           </div>
         </div>

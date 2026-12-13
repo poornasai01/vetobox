@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 
 import { ApiError, bootstrapSession, createApiClient } from "../api/client";
 
-import { pendingRuns } from "../playground/reliability";
+import { useWorkspaceQuery } from "./useWorkspaceQuery";
 
 import {
   getWorkspaceScope,
@@ -29,9 +29,9 @@ export function useWorkspace() {
 
       const recoveryClient = createApiClient();
 
-      const history = await recoveryClient.listRuns(100);
+      const activity = await recoveryClient.listActiveRuns();
 
-      const active = pendingRuns(history.runs)[0];
+      const active = activity.runs[0];
 
       const recoveredRun = active
         ? await recoveryClient.getRun(active.runId)
@@ -101,7 +101,17 @@ export function useWorkspace() {
 
   const scope = useMemo(() => getWorkspaceScope(state), [state]);
 
+  // Scope keys hide previous guest snapshots immediately, even before
+  // the effect cleanup aborts the previous request.
+  const queryKey = scope ? JSON.stringify([scope.sessionId, scope.generation]) : "unavailable";
+  const loadConnections = useCallback((signal: AbortSignal) => api.listConnections(signal), [api]);
+  const loadActivity = useCallback((signal: AbortSignal) => api.listActiveRuns(signal), [api]);
+  const connections = useWorkspaceQuery(`connections:${queryKey}`, loadConnections, scope !== null, 4000);
+  const activity = useWorkspaceQuery(`activity:${queryKey}`, loadActivity, scope !== null, 4000);
+
   return {
+    connections,
+    activity,
     state,
     dispatch,
     scope,

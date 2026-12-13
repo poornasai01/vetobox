@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 interface CodeViewerProps {
   code: string | null;
   pendingTool: string | null;
+  unavailable?: boolean;
 }
 
 const TOKEN_PATTERN =
@@ -44,12 +45,12 @@ function highlightLine(line: string) {
   ));
 }
 
-export function CodeViewer({ code, pendingTool }: CodeViewerProps) {
+export function CodeViewer({ code, pendingTool, unavailable = false }: CodeViewerProps) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
     "idle",
   );
 
-  const lines = (code ?? "// No submitted script yet.").split("\n");
+  const lines = (code ?? (unavailable ? "// Original execution source is unavailable in this browser." : "// No submitted script yet.")).split("\n");
 
   async function copyCode(): Promise<void> {
     if (!code) {

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { catalogSchema, policiesSchema } from "./catalog-contracts";
 
 import {
+  activeRunsSchema,
+  agentConnectionsSchema,
   apiErrorSchema,
   approvalDecisionSchema,
   approvalHistorySchema,
@@ -37,7 +39,8 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
+  expectNoContent?: boolean;
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -75,7 +78,7 @@ export function createApiClient(options: ClientOptions = {}) {
       Accept: "application/json",
     };
 
-    if (config.method === "POST") {
+    if (config.method === "POST" || config.method === "DELETE") {
       headers["Content-Type"] = "application/json";
     }
 
@@ -93,7 +96,7 @@ export function createApiClient(options: ClientOptions = {}) {
 
         signal,
 
-        ...(config.method === "POST"
+        ...(config.method === "POST" || config.method === "DELETE"
           ? {
               body: JSON.stringify(config.body ?? {}),
             }
@@ -128,7 +131,13 @@ export function createApiClient(options: ClientOptions = {}) {
         );
       }
 
-      const body: unknown = await response.json().catch(() => null);
+      if (config.expectNoContent && response.status !== 204) {
+        throw new ApiError(502, "INVALID_RESPONSE", "The server did not confirm revocation.");
+      }
+
+      const body: unknown = config.expectNoContent
+        ? null
+        : await response.json().catch(() => null);
 
       const parsed = schema.safeParse(body);
 
@@ -199,6 +208,26 @@ export function createApiClient(options: ClientOptions = {}) {
         body: parsed.data,
         signal,
       });
+    },
+
+    listConnections(signal?: AbortSignal) {
+      return request("/api/session/connections", agentConnectionsSchema, { signal });
+    },
+
+    async revokeConnection(connectionId: string, signal?: AbortSignal) {
+      if (!z.uuid().safeParse(connectionId).success) {
+        throw new ApiError(400, "INVALID_INPUT", "Invalid connection identifier.");
+      }
+      await request(`/api/session/connections/${encodeIdentifier(connectionId)}`, z.null(), {
+        method: "DELETE",
+        body: {},
+        expectNoContent: true,
+        signal,
+      });
+    },
+
+    listActiveRuns(signal?: AbortSignal) {
+      return request("/api/runs/active", activeRunsSchema, { signal });
     },
 
     getRun(runId: string, signal?: AbortSignal) {

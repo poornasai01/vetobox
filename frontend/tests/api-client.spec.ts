@@ -422,3 +422,75 @@ describe("VetoBox API client", () => {
     );
   });
 });
+
+const connectionId = "08e25af2-247d-4c83-8b60-2708050ebdaa";
+const connection = {
+  connectionId,
+  clientName: "Claude",
+  authenticationMethod: "oauth",
+  identityVerification: "registered_client",
+  createdAt: timestamp,
+  expiresAt: "2026-12-12T10:30:00.000Z",
+  initializedAt: null,
+  lastSeenAt: null,
+  status: "authorized",
+};
+
+describe("Connection and activity API", () => {
+  it("parses safe connection metadata and discards credential fields", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({connections: [{...connection, token: "private"}]}));
+    await expect(createApiClient({fetcher}).listConnections()).resolves.toEqual({connections: [connection]});
+    expect(fetcher).toHaveBeenCalledWith("/api/session/connections", expect.objectContaining({credentials: "same-origin", cache: "no-store"}));
+  });
+
+  it("rejects inconsistent connection initialization and duplicate IDs", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createApiClient({fetcher});
+    fetcher.mockResolvedValueOnce(jsonResponse({connections: [{...connection, status: "initialized"}]}));
+    await expect(api.listConnections()).rejects.toMatchObject({code: "INVALID_RESPONSE"});
+    fetcher.mockResolvedValueOnce(jsonResponse({connections: [connection, connection]}));
+    await expect(api.listConnections()).rejects.toMatchObject({code: "INVALID_RESPONSE"});
+  });
+
+  it("requires server-confirmed 204 for revocation", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, {status: 204})).mockResolvedValueOnce(jsonResponse(null));
+    const api = createApiClient({fetcher});
+    await expect(api.revokeConnection(connectionId)).resolves.toBeUndefined();
+    expect(fetcher).toHaveBeenCalledWith(`/api/session/connections/${connectionId}`, expect.objectContaining({method: "DELETE", body: "{}", headers: expect.objectContaining({"Content-Type": "application/json"})}));
+    await expect(api.revokeConnection(connectionId)).rejects.toMatchObject({code: "INVALID_RESPONSE"});
+  });
+
+  it("rejects invalid connection IDs without a request", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(createApiClient({fetcher}).revokeConnection("bad/id")).rejects.toMatchObject({code: "INVALID_INPUT"});
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("reports unauthorized connection access through the scoped callback", async () => {
+    const onUnauthorized = vi.fn();
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 401));
+    await expect(createApiClient({fetcher, onUnauthorized}).listConnections()).rejects.toMatchObject({status: 401});
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  it("preserves active execution attribution and revision", async () => {
+    const run = {...completedRun, status: "RUNNING", terminal: false, result: null, resultAvailable: false, completedAt: null, source: "mcp", connectionId, latestEventId: 2};
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({runs: [run], pendingApprovalCount: 0}));
+    await expect(createApiClient({fetcher}).listActiveRuns()).resolves.toEqual({runs: [run], pendingApprovalCount: 0});
+  });
+
+  it("rejects terminal, unattributed or inconsistent active snapshots", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const api = createApiClient({fetcher});
+    const run = {...completedRun, status: "RUNNING", terminal: false, result: null, resultAvailable: false, completedAt: null, source: "mcp", connectionId, latestEventId: 2};
+    for (const body of [
+      {runs: [{...completedRun, source: "mcp", connectionId, latestEventId: 2}], pendingApprovalCount: 0},
+      {runs: [{...run, connectionId: null}], pendingApprovalCount: 0},
+      {runs: [run], pendingApprovalCount: 1},
+      {runs: [run, run], pendingApprovalCount: 0},
+    ]) {
+      fetcher.mockResolvedValueOnce(jsonResponse(body));
+      await expect(api.listActiveRuns()).rejects.toMatchObject({code: "INVALID_RESPONSE"});
+    }
+  });
+});

@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useState } from "react";
+import { Bot, ShieldCheck, Database, Mail, CreditCard, ArrowRight, RefreshCw, Plug } from "lucide-react";
+import type { useWorkspace } from "../../hooks/useWorkspace";
+import type { ExecutionRun } from "../../api/contracts";
+import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
+import { connectionStatus } from "../../state/connection-state";
+import { Button } from "../ui/Button";
+import { GlassPanel } from "../ui/GlassPanel";
+import { QueryStatus } from "./QueryStatus";
+
+interface Props {
+  workspace: ReturnType<typeof useWorkspace>;
+  onConnect: () => void;
+  onRegistry: () => void;
+  onSimulation: () => void;
+  canOpenRun: (id: string) => boolean;
+  onOpenRun: (run: ExecutionRun) => void;
+}
+
+const packs = [
+  { domain: "billing", label: "Billing", icon: CreditCard },
+  { domain: "database", label: "Database", icon: Database },
+  { domain: "email", label: "Email", icon: Mail },
+] as const;
+
+export function Ecosystem({ workspace, onConnect, onRegistry, onSimulation, canOpenRun, onOpenRun }: Props) {
+  const { scope, api, connections, activity } = workspace;
+  const load = useCallback((signal: AbortSignal) => api.getCatalog(signal), [api]);
+  const catalog = useWorkspaceQuery(JSON.stringify(["ecosystem-catalog", scope]), load, scope !== null);
+  const [now, setNow] = useState(() => Date.now());
+
+useEffect(() => {
+  const timer = window.setInterval(() => {
+    setNow(Date.now());
+  }, 1000);
+
+  return () => window.clearInterval(timer);
+}, []);
+  const agents = connections.data?.connections ?? [];
+  const hasInitializedAgent = agents.some(agent => {
+    const status = connectionStatus(agent, now);
+    return status === "initialized" || status === "recently_active";
+  });
+  const pending = activity.data?.pendingApprovalCount;
+  const runs = [...(activity.data?.runs ?? [])].sort((a, b) => Number(b.status === "AWAITING_APPROVAL") - Number(a.status === "AWAITING_APPROVAL"));
+  const pendingDomains = new Set(runs.flatMap(run => run.status === "AWAITING_APPROVAL" && run.pendingApproval ? [run.pendingApproval.toolId.split(".")[0]] : []));
+  const activeConnections = new Set(runs.filter(run => run.source === "mcp" && run.connectionId).map(run => run.connectionId));
+  const running = runs.some(run => run.status === "RUNNING" || run.status === "CREATED");
+
+  return (
+    <>
+      <div className="workspace-intro">
+        <div>
+          <div className="eyebrow"><ShieldCheck size={14} /> Governance workspace</div>
+          <h1>Let agents act.<span className="heading-accent"> Keep humans in control.</span></h1>
+          <p className="intro-description">Connect your own AI client. VetoBox governs its access to simulated enterprise tools.</p>
+        </div>
+        <Button variant="primary" disabled={!scope} onClick={onConnect}><Plug size={16} /> Connect AI</Button>
+      </div>
+      <GlassPanel className="ecosystem-panel">
+        <div className="workspace-data-header">
+          <div><h2>Connected ecosystem</h2><p>Authorized grants and tool catalog from your guest workspace. Activity refreshes automatically while this tab is visible.</p></div>
+          <Button disabled={!scope || connections.loading || activity.loading || catalog.loading} onClick={() => { connections.reload(); activity.reload(); catalog.reload(); }}><RefreshCw size={14} /> Refresh</Button>
+        </div>
+        {!scope ? <p role="status">Connect your operator session to view the ecosystem.</p> : (
+          <div className="ecosystem-grid">
+            <section className="ecosystem-column ecosystem-agents" aria-label="AI connections">
+              <h3>AI agents</h3>
+              <QueryStatus loading={connections.loading} error={connections.error} onRetry={connections.reload} />
+              {connections.data && agents.length === 0 && <div className="ecosystem-node"><Bot size={22} /><strong>No AI connected</strong><p>Use your own AI client to submit governed scripts.</p></div>}
+              {agents.map(agent => <div className={`ecosystem-node${activeConnections.has(agent.connectionId) ? " ecosystem-agent-active" : ""}`} key={agent.connectionId}>
+                <Bot size={20} /><strong>{agent.clientName}</strong>
+                <span className="ecosystem-state">{connectionStatus(agent, now).replaceAll("_", " ")}</span>
+                <small>{agent.identityVerification.replaceAll("_", " ")} · {agent.authenticationMethod}</small>
+                {activeConnections.has(agent.connectionId) && <small>Active execution reported</small>}
+                <code title={agent.connectionId}>{agent.connectionId.slice(0, 12)}</code>
+              </div>)}
+              <Button onClick={onConnect}><Plug size={14} /> Add connection</Button>
+            </section>
+            <div className={`ecosystem-wire ecosystem-agent-wire${hasInitializedAgent ? " ecosystem-wire-connected" : ""}`} aria-hidden="true"><span /></div>
+            <section className="ecosystem-column ecosystem-gateway" aria-label="Governance gateway">
+              <h3>Governance gateway</h3>
+              <div className={`ecosystem-core${pending ? " ecosystem-core-pending" : running ? " ecosystem-core-running" : ""}`}>
+                <ShieldCheck size={36} strokeWidth={1.5} />
+                <strong>VetoBox</strong>
+                <span>Code-mode MCP</span>
+                <span className="ecosystem-gateway-status">{pending ? "Approval required" : running ? "Execution active" : activity.data ? "No pending approvals" : "Activity unavailable"}</span>
+              </div>
+              <div className={`ecosystem-gateway-summary${pending ? " ecosystem-summary-pending" : ""}`}>
+                <strong>{pending ?? "—"} pending {pending === 1 ? "approval" : "approvals"}</strong>
+                <span>{activity.data ? `${runs.length} active ${runs.length === 1 ? "execution" : "executions"}` : "Activity unavailable"}</span>
+              </div>
+            </section>
+            <div className="ecosystem-wire ecosystem-tool-wire" aria-hidden="true"><span /></div>
+            <section className="ecosystem-column" aria-label="Simulated tool packs">
+              <h3>Enterprise tools</h3>
+              <div className="ecosystem-tool-body">
+              <QueryStatus loading={catalog.loading} error={catalog.error} onRetry={catalog.reload} />
+              {catalog.data && <div className="ecosystem-tool-stack">
+                <svg className="ecosystem-fan" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+                  {["M0 150 C48 150 45 50 100 50", "M0 150 H100", "M0 150 C48 150 45 250 100 250"].map((path, index) => (
+                    <g key={path} className={pendingDomains.has(packs[index].domain) ? "ecosystem-branch-pending" : undefined}>
+                      <path d={path} />
+                      <path className="ecosystem-wire-pulse" d={path} pathLength={100} style={{ animationDelay: `${index * -1.2}s` }} />
+                    </g>
+                  ))}
+                </svg>
+                {packs.map(pack => {
+                const tools = catalog.data!.tools.filter(tool => tool.domain === pack.domain);
+                const Icon = pack.icon;
+                const reads = tools.filter(tool => tool.risk === "read").length;
+                const mutations = tools.filter(tool => tool.risk === "mutation").length;
+                return <div className={`ecosystem-node ecosystem-tool-node${pendingDomains.has(pack.domain) ? " ecosystem-tool-pending" : ""}`} key={pack.domain}>
+                  <Icon size={22} />
+                  <div><strong>{pack.label}</strong><span>{tools.length} tools · Simulated</span><small>{reads} {reads === 1 ? "read" : "reads"} · {mutations} {mutations === 1 ? "mutation" : "mutations"}</small></div>
+                </div>;
+              })}</div>}
+              </div>
+              <Button onClick={onRegistry}>View tool registry <ArrowRight size={14} /></Button>
+            </section>
+          </div>
+        )}
+        <p className="ecosystem-footnote">Ambient wire motion illustrates topology, not live network traffic. Amber identifies server-reported pending tool approvals. Client labels are not verified platform identities.</p>
+      </GlassPanel>
+      <GlassPanel>
+        <div className="workspace-data-header"><div><h2>Active executions</h2><p>Server-reported runs awaiting completion or a human decision. Inspect one run at a time; automatic updates never replace your selection.</p></div></div>
+        <QueryStatus loading={activity.loading} error={activity.error} onRetry={activity.reload} />
+        {activity.data && runs.length === 0 && <p className="muted-label">No active executions.</p>}
+        {!scope && <p className="muted-label">Session required.</p>}
+        <div className="ecosystem-runs">
+          {runs.map(run => <div className="ecosystem-run" key={run.runId}>
+            <div><strong>{run.status.replaceAll("_", " ")}</strong><p>{run.source === "mcp" ? "External AI" : "Operator or legacy"} · {run.runId.slice(0, 12)}</p>{run.connectionId && <small>Connection {run.connectionId.slice(0, 12)}</small>}{run.pendingApproval && <p>{run.pendingApproval.toolId}</p>}</div>
+            <Button disabled={!canOpenRun(run.runId)} onClick={() => onOpenRun(run)}>Inspect run <ArrowRight size={14} /></Button>
+          </div>)}
+        </div>
+      </GlassPanel>
+      <GlassPanel><div className="workspace-data-header"><div><h2>Try without connecting an AI</h2><p>Run predefined scripts against simulated tools. No external AI is used.</p></div><Button onClick={onSimulation}>Instant simulation <ArrowRight size={14} /></Button></div></GlassPanel>
+    </>
+  );
+}

@@ -3084,3 +3084,102 @@ pre[tabindex]:focus-visible,
     font-size: 10px;
   }
 }
+
+/* Ecosystem overview: compact topology, server-reported state. */
+.ecosystem-grid {
+  --wire-width: clamp(48px, 10vw, 168px);
+  display: grid;
+  grid-template-columns: minmax(0, 260px) var(--wire-width) minmax(0, 190px) var(--wire-width) minmax(0, 260px);
+  grid-template-rows: auto 1fr auto;
+  justify-content: center;
+  align-items: center;
+  padding: 30px 0;
+  row-gap: 10px;
+}
+.ecosystem-column { display: grid; grid-template-rows: subgrid; grid-row: 1 / span 3; min-width: 0; align-self: stretch; }
+.ecosystem-agents { grid-column: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.ecosystem-gateway { grid-column: 3; }
+.ecosystem-column:last-child { grid-column: 5; }
+.ecosystem-column h3 { font-size: 13px; color: var(--text-secondary); font-weight: 600; }
+.ecosystem-node, .ecosystem-core, .ecosystem-run { border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-md); padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+.ecosystem-node, .ecosystem-core { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.ecosystem-node svg, .ecosystem-core svg { color: var(--accent); flex-shrink: 0; }
+.ecosystem-node p, .ecosystem-node span, .ecosystem-node small, .ecosystem-node code, .ecosystem-core span, .ecosystem-footnote, .ecosystem-run p, .ecosystem-run small, .ecosystem-gateway-summary span { color: var(--text-secondary); font-size: 12px; }
+.ecosystem-core { align-items: center; text-align: center; background: var(--accent-soft); border-color: var(--accent); justify-content: center; min-height: 148px; width: 100%; align-self: center; padding: 16px 10px; }
+.ecosystem-core strong { font-size: 23px; }
+.ecosystem-core-pending { border-color: var(--warning); }
+.ecosystem-core-pending .ecosystem-gateway-status, .ecosystem-summary-pending strong { color: var(--warning); }
+.ecosystem-gateway-summary { display: flex; flex-direction: column; gap: 4px; text-align: center; font-size: 12px; }
+.ecosystem-wire { grid-row: 2; align-self: center; min-width: 0; color: var(--text-secondary); }
+.ecosystem-agent-wire { grid-column: 2; }
+.ecosystem-wire span { display: block; width: 100%; border-top: 2px dashed currentColor; opacity: .65; position: relative; }
+.ecosystem-wire-connected { color: var(--accent); }
+.ecosystem-wire-connected span { border-top-style: solid; }
+.ecosystem-wire span::before, .ecosystem-wire span::after { content: ""; position: absolute; width: 6px; height: 6px; top: -4px; border-radius: 50%; background: currentColor; }
+.ecosystem-wire span::before { left: 0; }
+.ecosystem-wire span::after { right: 0; }
+.ecosystem-tool-wire { grid-column: 4; color: var(--accent); }
+.ecosystem-tool-wire span { display: none; }
+.ecosystem-tool-body { align-self: center; min-width: 0; }
+.ecosystem-tool-stack { position: relative; display: grid; grid-template-rows: repeat(3, minmax(76px, 1fr)); gap: 0; }
+.ecosystem-fan { position: absolute; right: 100%; top: 0; width: var(--wire-width); height: 100%; overflow: visible; color: var(--accent); pointer-events: none; }
+.ecosystem-fan path { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: .65; }
+.ecosystem-tool-node { position: relative; margin: 4px 0; flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; }
+.ecosystem-tool-node > div { display: grid; gap: 3px; min-width: 0; }
+.ecosystem-tool-node::before { content: ""; position: absolute; left: -3px; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.ecosystem-state { text-transform: capitalize; }
+.ecosystem-runs { display: grid; gap: 10px; }
+.ecosystem-run { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ecosystem-run > div { min-width: 0; }
+.ecosystem-column .vb-button { white-space: normal; }
+@media (max-width: 1100px) {
+  .ecosystem-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 12px; }
+  .ecosystem-column { grid-column: 1; grid-row: auto; display: flex; flex-direction: column; gap: 10px; }
+  .ecosystem-core { max-width: 220px; }
+  .ecosystem-gateway h3 { text-align: center; }
+  .ecosystem-wire { grid-column: 1; grid-row: auto; justify-self: center; height: 26px; width: 2px; }
+  .ecosystem-wire span, .ecosystem-tool-wire span { display: block; height: 100%; width: 0; border-top: 0; border-left: 2px dashed currentColor; }
+  .ecosystem-wire-connected span, .ecosystem-tool-wire span { border-left-style: solid; }
+  .ecosystem-wire span::before, .ecosystem-wire span::after { left: -4px; right: auto; top: 0; }
+  .ecosystem-wire span::after { top: auto; bottom: 0; }
+  .ecosystem-fan { display: none; }
+  .ecosystem-tool-node::before { display: none; }
+}
+
+/* Ambient topology motion: illustrative, not execution telemetry. */
+.ecosystem-fan .ecosystem-wire-pulse {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+  opacity: .9;
+  animation: ecosystem-flow 4.8s linear infinite;
+}
+.ecosystem-wire-connected span, .ecosystem-tool-wire span {
+  background-image: linear-gradient(90deg, transparent 35%, var(--accent) 50%, transparent 65%);
+  background-size: 200% 100%;
+  animation: ecosystem-link-flow 3.6s linear infinite;
+  height: 3px;
+}
+.ecosystem-core-pending { box-shadow: 0 0 20px color-mix(in srgb, var(--warning) 20%, transparent); }
+@keyframes ecosystem-flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes ecosystem-link-flow { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (max-width: 1100px) {
+  .ecosystem-wire-connected span, .ecosystem-tool-wire span {
+    height: 100%; width: 3px;
+    background-image: linear-gradient(180deg, transparent 35%, var(--accent) 50%, transparent 65%);
+    background-size: 100% 200%;
+    animation-name: ecosystem-link-flow-vertical;
+  }
+}
+@keyframes ecosystem-link-flow-vertical { from { background-position: 0 100%; } to { background-position: 0 -100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .ecosystem-fan .ecosystem-wire-pulse { display: none; }
+  .ecosystem-wire-connected span, .ecosystem-tool-wire span { animation: none; background-image: none; }
+}
+
+/* Reported activity, separate from ambient topology motion. */
+.ecosystem-agent-active, .ecosystem-core-running { border-color: var(--accent); }
+.ecosystem-fan .ecosystem-branch-pending { color: var(--warning); }
+.ecosystem-fan .ecosystem-branch-pending .ecosystem-wire-pulse { animation-play-state: paused; opacity: 0; }
+.ecosystem-tool-pending { border-color: var(--warning); }
+.ecosystem-tool-pending::before { background: var(--warning); }
