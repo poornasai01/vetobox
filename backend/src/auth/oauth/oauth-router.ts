@@ -75,6 +75,8 @@ function html(
   response.set({
     "Cache-Control": "no-store",
 
+    "Referrer-Policy": "same-origin",
+
     "Content-Security-Policy":
       "default-src 'none'; " +
       "frame-ancestors 'none'; " +

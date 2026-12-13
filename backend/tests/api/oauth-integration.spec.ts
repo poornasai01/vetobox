@@ -127,6 +127,8 @@ describe("Guest OAuth authorization", () => {
 
     expect(response.status).toBe(200);
 
+    expect(response.headers.get("referrer-policy")).toBe("same-origin");
+
     const html = await response.text();
 
     const transaction = html.match(
