@@ -1,8 +1,8 @@
 # VetoBox Native MCP Authorization Contract
 
-Revision: 1.0  
-Task: P06-R01  
-Baseline: 0e942a7  
+Revision: 1.0
+Task: P06-R01
+Baseline: 0e942a7
 Reviewed: 12 December 2026
 
 ## Product boundary

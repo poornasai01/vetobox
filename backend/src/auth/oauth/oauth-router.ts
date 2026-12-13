@@ -552,7 +552,7 @@ export function createOAuthRouter(
         "Authorize AI connection",
 
         `
-  
+
 <p>Generate a temporary linking secret and
 enter it in your AI authorization browser.</p>
 
