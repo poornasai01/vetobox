@@ -1,0 +1,4147 @@
+{
+  "version": 1,
+  "tokenizer": "js-tiktoken@1.0.21 / o200k_base",
+  "serialization": "compact JSON, separately encoded components",
+  "scope": "Schema and discovery context only; excludes model prompts, generated code, tool execution results, human wait and provider-specific framing. Direct catalog is a hypothetical MCP representation; not a separately deployed server.",
+  "catalogSize": 12,
+  "primitiveCount": 3,
+  "fullCatalogTokens": 3766,
+  "primitiveTokens": 577,
+  "upfrontReductionPercent": 84.67870419543281,
+  "catalog": [
+    {
+      "id": "billing.find_duplicate_charges",
+      "domain": "billing",
+      "description": "Find duplicate payments associated with an invoice and calculate the remaining refundable balance.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "invoiceId"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "organizationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "customerId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "invoiceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "amountCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string",
+                  "const": "USD"
+                },
+                "duplicateOf": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "refundedCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "customerId",
+                "invoiceId",
+                "amountCents",
+                "currency",
+                "duplicateOf",
+                "refundedCents"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalRefundableCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "charges",
+          "totalRefundableCents",
+          "currency"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "billing.get_charge",
+      "domain": "billing",
+      "description": "Retrieve a payment charge, including duplicate and refunded amounts.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "chargeId"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "duplicateOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refundedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "customerId",
+          "invoiceId",
+          "amountCents",
+          "currency",
+          "duplicateOf",
+          "refundedCents"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "billing.issue_refund",
+      "domain": "billing",
+      "description": "Execute a simulated refund against a scoped charge using integer cents and validated currency.",
+      "risk": "mutation",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "chargeId",
+          "amountCents",
+          "currency",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "refundableBeforeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundableAfterCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "refundedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "const": "refunded"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "chargeId",
+          "invoiceId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "refundableBeforeCents",
+          "refundableAfterCents",
+          "refundId",
+          "refundedCents",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "billing.preview_refund",
+      "domain": "billing",
+      "description": "Preview a simulated refund without modifying payment state. Amounts must be integer cents.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "chargeId",
+          "amountCents",
+          "currency",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "refundableBeforeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundableAfterCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "chargeId",
+          "invoiceId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "refundableBeforeCents",
+          "refundableAfterCents"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "billing.read_invoice",
+      "domain": "billing",
+      "description": "Read a scoped invoice with its amount expressed in integer cents.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "invoiceId"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "status": {
+            "type": "string",
+            "const": "paid"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "database.delete_records",
+      "domain": "database",
+      "description": "Delete validated inactive customer records from the simulated scoped database.",
+      "risk": "mutation",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "customerIds",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "affectedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "const": "deleted"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "affectedIds",
+          "affectedCount",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "database.get_customer",
+      "domain": "database",
+      "description": "Retrieve a customer record within the current organization.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "customerId"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "name",
+          "email",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "database.preview_delete",
+      "domain": "database",
+      "description": "Preview deletion of inactive customer records and calculate affected IDs without changing state.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "customerIds",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "affectedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "affectedIds",
+          "affectedCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "database.search_customers",
+      "domain": "database",
+      "description": "Search scoped customer records by name, email, ID or active/inactive status.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "default": "",
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "all"
+            ]
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "organizationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "inactive"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "name",
+                "email",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalMatches": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "returnedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "customers",
+          "totalMatches",
+          "returnedCount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "email.draft_notification",
+      "domain": "email",
+      "description": "Prepare a notification draft for selected scoped customers without sending it.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "const": "draft"
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "email.preview_notification",
+      "domain": "email",
+      "description": "Validate notification recipients and calculate the actual recipient count from scoped customer records.",
+      "risk": "read",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "email.send_bulk_notification",
+      "domain": "email",
+      "description": "Send a simulated notification to validated scoped customers and record a delivery receipt.",
+      "risk": "mutation",
+      "argumentSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "resultSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "notificationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "status": {
+            "type": "string",
+            "const": "sent"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message",
+          "notificationId",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "directTools": [
+    {
+      "name": "billing.find_duplicate_charges",
+      "description": "Find duplicate payments associated with an invoice and calculate the remaining refundable balance.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "invoiceId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "organizationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "customerId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "invoiceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "amountCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string",
+                  "const": "USD"
+                },
+                "duplicateOf": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "refundedCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "customerId",
+                "invoiceId",
+                "amountCents",
+                "currency",
+                "duplicateOf",
+                "refundedCents"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalRefundableCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "charges",
+          "totalRefundableCents",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "billing.get_charge",
+      "description": "Retrieve a payment charge, including duplicate and refunded amounts.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "chargeId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "duplicateOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refundedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "customerId",
+          "invoiceId",
+          "amountCents",
+          "currency",
+          "duplicateOf",
+          "refundedCents"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "billing.issue_refund",
+      "description": "Execute a simulated refund against a scoped charge using integer cents and validated currency.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "chargeId",
+          "amountCents",
+          "currency",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "refundableBeforeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundableAfterCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "refundedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "const": "refunded"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "chargeId",
+          "invoiceId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "refundableBeforeCents",
+          "refundableAfterCents",
+          "refundId",
+          "refundedCents",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
+      "name": "billing.preview_refund",
+      "description": "Preview a simulated refund without modifying payment state. Amounts must be integer cents.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "chargeId",
+          "amountCents",
+          "currency",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chargeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "refundableBeforeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "refundableAfterCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "chargeId",
+          "invoiceId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "refundableBeforeCents",
+          "refundableAfterCents"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "billing.read_invoice",
+      "description": "Read a scoped invoice with its amount expressed in integer cents.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "invoiceId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "status": {
+            "type": "string",
+            "const": "paid"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "customerId",
+          "amountCents",
+          "currency",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "database.delete_records",
+      "description": "Delete validated inactive customer records from the simulated scoped database.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "customerIds",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "affectedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "const": "deleted"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "affectedIds",
+          "affectedCount",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
+      "name": "database.get_customer",
+      "description": "Retrieve a customer record within the current organization.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "customerId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "name",
+          "email",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "database.preview_delete",
+      "description": "Preview deletion of inactive customer records and calculate affected IDs without changing state.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "customerIds",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "affectedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "affectedIds",
+          "affectedCount"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "database.search_customers",
+      "description": "Search scoped customer records by name, email, ID or active/inactive status.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "default": "",
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "all"
+            ]
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "organizationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "inactive"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "name",
+                "email",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalMatches": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "returnedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "customers",
+          "totalMatches",
+          "returnedCount"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "email.draft_notification",
+      "description": "Prepare a notification draft for selected scoped customers without sending it.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "const": "draft"
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "email.preview_notification",
+      "description": "Validate notification recipients and calculate the actual recipient count from scoped customer records.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "email.send_bulk_notification",
+      "description": "Send a simulated notification to validated scoped customers and record a delivery receipt.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "customerIds",
+          "subject",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "customerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "notificationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "status": {
+            "type": "string",
+            "const": "sent"
+          },
+          "simulated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "customerIds",
+          "recipients",
+          "recipientCount",
+          "subject",
+          "message",
+          "notificationId",
+          "status",
+          "simulated"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    }
+  ],
+  "primitives": [
+    {
+      "name": "discover_tools",
+      "title": "Discover enterprise tools",
+      "description": "Discover relevant enterprise connector capabilities and their input schemas using a natural-language query. Discovery does not execute any connector or authorize mutations.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "limit": {
+            "default": 5,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_execution_status",
+      "title": "Get execution status",
+      "description": "Read the status and available result of your existing execution by runId. Poll sparingly after human approval; never resubmit a pending script. Simulated enterprise tools only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "execute_guarded_script",
+      "title": "Execute governed JavaScript",
+      "description": "Execute JavaScript in VetoBox's isolated sandbox. Use discovered connector schemas and call connectors through await tools.call(toolId, arguments). Return a JSON-compatible result. Every connector invocation is subject to policy enforcement. Sensitive operations may suspend execution for human approval. A veto prevents the pending operation and remaining script execution. For a pending run, use get_execution_status with its runId; never resubmit. Tools are simulated.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          },
+          "waitMs": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "measurements": [
+    {
+      "name": "refund",
+      "query": {
+        "query": "billing read invoice get charge find duplicate charges preview refund issue refund",
+        "limit": 10
+      },
+      "requiredToolIds": [
+        "billing.get_charge",
+        "billing.find_duplicate_charges",
+        "billing.preview_refund",
+        "billing.issue_refund"
+      ],
+      "returnedToolIds": [
+        "billing.find_duplicate_charges",
+        "billing.get_charge",
+        "billing.issue_refund",
+        "billing.preview_refund",
+        "billing.read_invoice",
+        "database.preview_delete",
+        "database.get_customer",
+        "email.preview_notification"
+      ],
+      "discoveryPayloadTokens": 2454,
+      "discoveryFullResultTokens": 5071,
+      "discoveryCallTokens": 27,
+      "schemaPlusDiscoveryPayloadTokens": 3031,
+      "schemaPlusFullDiscoveryResultTokens": 5648,
+      "response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"returnedCount\":8,\"tools\":[{\"id\":\"billing.find_duplicate_charges\",\"domain\":\"billing\",\"description\":\"Find duplicate payments associated with an invoice and calculate the remaining refundable balance.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"invoiceId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"charges\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"duplicateOf\":{\"anyOf\":[{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},{\"type\":\"null\"}]},\"refundedCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"id\",\"organizationId\",\"customerId\",\"invoiceId\",\"amountCents\",\"currency\",\"duplicateOf\",\"refundedCents\"],\"additionalProperties\":false}},\"totalRefundableCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"}},\"required\":[\"invoiceId\",\"charges\",\"totalRefundableCents\",\"currency\"],\"additionalProperties\":false}},{\"id\":\"billing.get_charge\",\"domain\":\"billing\",\"description\":\"Retrieve a payment charge, including duplicate and refunded amounts.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"chargeId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"duplicateOf\":{\"anyOf\":[{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},{\"type\":\"null\"}]},\"refundedCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"id\",\"organizationId\",\"customerId\",\"invoiceId\",\"amountCents\",\"currency\",\"duplicateOf\",\"refundedCents\"],\"additionalProperties\":false}},{\"id\":\"billing.issue_refund\",\"domain\":\"billing\",\"description\":\"Execute a simulated refund against a scoped charge using integer cents and validated currency.\",\"risk\":\"mutation\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"exclusiveMinimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"chargeId\",\"amountCents\",\"currency\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"refundableBeforeCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"refundableAfterCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"refundId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"refundedCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"status\":{\"type\":\"string\",\"const\":\"refunded\"},\"simulated\":{\"type\":\"boolean\",\"const\":true}},\"required\":[\"chargeId\",\"invoiceId\",\"customerId\",\"amountCents\",\"currency\",\"refundableBeforeCents\",\"refundableAfterCents\",\"refundId\",\"refundedCents\",\"status\",\"simulated\"],\"additionalProperties\":false}},{\"id\":\"billing.preview_refund\",\"domain\":\"billing\",\"description\":\"Preview a simulated refund without modifying payment state. Amounts must be integer cents.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"exclusiveMinimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"chargeId\",\"amountCents\",\"currency\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"refundableBeforeCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"refundableAfterCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"chargeId\",\"invoiceId\",\"customerId\",\"amountCents\",\"currency\",\"refundableBeforeCents\",\"refundableAfterCents\"],\"additionalProperties\":false}},{\"id\":\"billing.read_invoice\",\"domain\":\"billing\",\"description\":\"Read a scoped invoice with its amount expressed in integer cents.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"invoiceId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"status\":{\"type\":\"string\",\"const\":\"paid\"}},\"required\":[\"id\",\"organizationId\",\"customerId\",\"amountCents\",\"currency\",\"status\"],\"additionalProperties\":false}},{\"id\":\"database.preview_delete\",\"domain\":\"database\",\"description\":\"Preview deletion of inactive customer records and calculate affected IDs without changing state.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"customerIds\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"affectedIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"affectedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"affectedIds\",\"affectedCount\"],\"additionalProperties\":false}},{\"id\":\"database.get_customer\",\"domain\":\"database\",\"description\":\"Retrieve a customer record within the current organization.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"customerId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"},\"status\":{\"type\":\"string\",\"enum\":[\"active\",\"inactive\"]}},\"required\":[\"id\",\"organizationId\",\"name\",\"email\",\"status\"],\"additionalProperties\":false}},{\"id\":\"email.preview_notification\",\"domain\":\"email\",\"description\":\"Validate notification recipients and calculate the actual recipient count from scoped customer records.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\"],\"additionalProperties\":false}}]}"
+          }
+        ],
+        "structuredContent": {
+          "returnedCount": 8,
+          "tools": [
+            {
+              "id": "billing.find_duplicate_charges",
+              "domain": "billing",
+              "description": "Find duplicate payments associated with an invoice and calculate the remaining refundable balance.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "invoiceId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "charges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "organizationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "customerId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "invoiceId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "amountCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "currency": {
+                          "type": "string",
+                          "const": "USD"
+                        },
+                        "duplicateOf": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refundedCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "organizationId",
+                        "customerId",
+                        "invoiceId",
+                        "amountCents",
+                        "currency",
+                        "duplicateOf",
+                        "refundedCents"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "totalRefundableCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  }
+                },
+                "required": [
+                  "invoiceId",
+                  "charges",
+                  "totalRefundableCents",
+                  "currency"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.get_charge",
+              "domain": "billing",
+              "description": "Retrieve a payment charge, including duplicate and refunded amounts.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "chargeId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "duplicateOf": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "refundedCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "customerId",
+                  "invoiceId",
+                  "amountCents",
+                  "currency",
+                  "duplicateOf",
+                  "refundedCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.issue_refund",
+              "domain": "billing",
+              "description": "Execute a simulated refund against a scoped charge using integer cents and validated currency.",
+              "risk": "mutation",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "amountCents",
+                  "currency",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "refundableBeforeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refundableAfterCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refundId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "refundedCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "refunded"
+                  },
+                  "simulated": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "invoiceId",
+                  "customerId",
+                  "amountCents",
+                  "currency",
+                  "refundableBeforeCents",
+                  "refundableAfterCents",
+                  "refundId",
+                  "refundedCents",
+                  "status",
+                  "simulated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.preview_refund",
+              "domain": "billing",
+              "description": "Preview a simulated refund without modifying payment state. Amounts must be integer cents.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "amountCents",
+                  "currency",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "refundableBeforeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refundableAfterCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "invoiceId",
+                  "customerId",
+                  "amountCents",
+                  "currency",
+                  "refundableBeforeCents",
+                  "refundableAfterCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.read_invoice",
+              "domain": "billing",
+              "description": "Read a scoped invoice with its amount expressed in integer cents.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "invoiceId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "paid"
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "customerId",
+                  "amountCents",
+                  "currency",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.preview_delete",
+              "domain": "database",
+              "description": "Preview deletion of inactive customer records and calculate affected IDs without changing state.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "affectedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "affectedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "affectedIds",
+                  "affectedCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.get_customer",
+              "domain": "database",
+              "description": "Retrieve a customer record within the current organization.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "customerId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "name",
+                  "email",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.preview_notification",
+              "domain": "email",
+              "description": "Validate notification recipients and calculate the actual recipient count from scoped customer records.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "deletion",
+      "query": {
+        "query": "database search customers preview delete records inactive",
+        "limit": 10
+      },
+      "requiredToolIds": [
+        "database.search_customers",
+        "database.preview_delete",
+        "database.delete_records"
+      ],
+      "returnedToolIds": [
+        "database.delete_records",
+        "database.preview_delete",
+        "database.search_customers",
+        "database.get_customer",
+        "email.preview_notification",
+        "billing.preview_refund",
+        "email.send_bulk_notification",
+        "email.draft_notification"
+      ],
+      "discoveryPayloadTokens": 2461,
+      "discoveryFullResultTokens": 5069,
+      "discoveryCallTokens": 22,
+      "schemaPlusDiscoveryPayloadTokens": 3038,
+      "schemaPlusFullDiscoveryResultTokens": 5646,
+      "response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"returnedCount\":8,\"tools\":[{\"id\":\"database.delete_records\",\"domain\":\"database\",\"description\":\"Delete validated inactive customer records from the simulated scoped database.\",\"risk\":\"mutation\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"customerIds\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"affectedIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"affectedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"status\":{\"type\":\"string\",\"const\":\"deleted\"},\"simulated\":{\"type\":\"boolean\",\"const\":true}},\"required\":[\"affectedIds\",\"affectedCount\",\"status\",\"simulated\"],\"additionalProperties\":false}},{\"id\":\"database.preview_delete\",\"domain\":\"database\",\"description\":\"Preview deletion of inactive customer records and calculate affected IDs without changing state.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"customerIds\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"affectedIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"affectedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"affectedIds\",\"affectedCount\"],\"additionalProperties\":false}},{\"id\":\"database.search_customers\",\"domain\":\"database\",\"description\":\"Search scoped customer records by name, email, ID or active/inactive status.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"query\":{\"default\":\"\",\"type\":\"string\",\"maxLength\":100},\"status\":{\"default\":\"all\",\"type\":\"string\",\"enum\":[\"active\",\"inactive\",\"all\"]},\"limit\":{\"default\":50,\"type\":\"integer\",\"minimum\":1,\"maximum\":100}},\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customers\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"},\"status\":{\"type\":\"string\",\"enum\":[\"active\",\"inactive\"]}},\"required\":[\"id\",\"organizationId\",\"name\",\"email\",\"status\"],\"additionalProperties\":false}},\"totalMatches\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"returnedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"customers\",\"totalMatches\",\"returnedCount\"],\"additionalProperties\":false}},{\"id\":\"database.get_customer\",\"domain\":\"database\",\"description\":\"Retrieve a customer record within the current organization.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"customerId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"},\"status\":{\"type\":\"string\",\"enum\":[\"active\",\"inactive\"]}},\"required\":[\"id\",\"organizationId\",\"name\",\"email\",\"status\"],\"additionalProperties\":false}},{\"id\":\"email.preview_notification\",\"domain\":\"email\",\"description\":\"Validate notification recipients and calculate the actual recipient count from scoped customer records.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\"],\"additionalProperties\":false}},{\"id\":\"billing.preview_refund\",\"domain\":\"billing\",\"description\":\"Preview a simulated refund without modifying payment state. Amounts must be integer cents.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"exclusiveMinimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"chargeId\",\"amountCents\",\"currency\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"refundableBeforeCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"refundableAfterCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"chargeId\",\"invoiceId\",\"customerId\",\"amountCents\",\"currency\",\"refundableBeforeCents\",\"refundableAfterCents\"],\"additionalProperties\":false}},{\"id\":\"email.send_bulk_notification\",\"domain\":\"email\",\"description\":\"Send a simulated notification to validated scoped customers and record a delivery receipt.\",\"risk\":\"mutation\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"notificationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"status\":{\"type\":\"string\",\"const\":\"sent\"},\"simulated\":{\"type\":\"boolean\",\"const\":true}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\",\"notificationId\",\"status\",\"simulated\"],\"additionalProperties\":false}},{\"id\":\"email.draft_notification\",\"domain\":\"email\",\"description\":\"Prepare a notification draft for selected scoped customers without sending it.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"status\":{\"type\":\"string\",\"const\":\"draft\"}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\",\"status\"],\"additionalProperties\":false}}]}"
+          }
+        ],
+        "structuredContent": {
+          "returnedCount": 8,
+          "tools": [
+            {
+              "id": "database.delete_records",
+              "domain": "database",
+              "description": "Delete validated inactive customer records from the simulated scoped database.",
+              "risk": "mutation",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "affectedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "affectedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "deleted"
+                  },
+                  "simulated": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "affectedIds",
+                  "affectedCount",
+                  "status",
+                  "simulated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.preview_delete",
+              "domain": "database",
+              "description": "Preview deletion of inactive customer records and calculate affected IDs without changing state.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "affectedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "affectedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "affectedIds",
+                  "affectedCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.search_customers",
+              "domain": "database",
+              "description": "Search scoped customer records by name, email, ID or active/inactive status.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "status": {
+                    "default": "all",
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive",
+                      "all"
+                    ]
+                  },
+                  "limit": {
+                    "default": 50,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "organizationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "inactive"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "organizationId",
+                        "name",
+                        "email",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "totalMatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "returnedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "customers",
+                  "totalMatches",
+                  "returnedCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.get_customer",
+              "domain": "database",
+              "description": "Retrieve a customer record within the current organization.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "customerId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "name",
+                  "email",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.preview_notification",
+              "domain": "email",
+              "description": "Validate notification recipients and calculate the actual recipient count from scoped customer records.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.preview_refund",
+              "domain": "billing",
+              "description": "Preview a simulated refund without modifying payment state. Amounts must be integer cents.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "amountCents",
+                  "currency",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "refundableBeforeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refundableAfterCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "invoiceId",
+                  "customerId",
+                  "amountCents",
+                  "currency",
+                  "refundableBeforeCents",
+                  "refundableAfterCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.send_bulk_notification",
+              "domain": "email",
+              "description": "Send a simulated notification to validated scoped customers and record a delivery receipt.",
+              "risk": "mutation",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "notificationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "sent"
+                  },
+                  "simulated": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message",
+                  "notificationId",
+                  "status",
+                  "simulated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.draft_notification",
+              "domain": "email",
+              "description": "Prepare a notification draft for selected scoped customers without sending it.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "draft"
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "notification",
+      "query": {
+        "query": "database search inactive customers email draft preview send bulk notification",
+        "limit": 10
+      },
+      "requiredToolIds": [
+        "database.search_customers",
+        "email.draft_notification",
+        "email.preview_notification",
+        "email.send_bulk_notification"
+      ],
+      "returnedToolIds": [
+        "email.send_bulk_notification",
+        "database.search_customers",
+        "email.draft_notification",
+        "email.preview_notification",
+        "database.preview_delete",
+        "database.get_customer",
+        "database.delete_records",
+        "billing.preview_refund"
+      ],
+      "discoveryPayloadTokens": 2461,
+      "discoveryFullResultTokens": 5069,
+      "discoveryCallTokens": 25,
+      "schemaPlusDiscoveryPayloadTokens": 3038,
+      "schemaPlusFullDiscoveryResultTokens": 5646,
+      "response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"returnedCount\":8,\"tools\":[{\"id\":\"email.send_bulk_notification\",\"domain\":\"email\",\"description\":\"Send a simulated notification to validated scoped customers and record a delivery receipt.\",\"risk\":\"mutation\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"notificationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"status\":{\"type\":\"string\",\"const\":\"sent\"},\"simulated\":{\"type\":\"boolean\",\"const\":true}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\",\"notificationId\",\"status\",\"simulated\"],\"additionalProperties\":false}},{\"id\":\"database.search_customers\",\"domain\":\"database\",\"description\":\"Search scoped customer records by name, email, ID or active/inactive status.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"query\":{\"default\":\"\",\"type\":\"string\",\"maxLength\":100},\"status\":{\"default\":\"all\",\"type\":\"string\",\"enum\":[\"active\",\"inactive\",\"all\"]},\"limit\":{\"default\":50,\"type\":\"integer\",\"minimum\":1,\"maximum\":100}},\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customers\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"},\"status\":{\"type\":\"string\",\"enum\":[\"active\",\"inactive\"]}},\"required\":[\"id\",\"organizationId\",\"name\",\"email\",\"status\"],\"additionalProperties\":false}},\"totalMatches\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"returnedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"customers\",\"totalMatches\",\"returnedCount\"],\"additionalProperties\":false}},{\"id\":\"email.draft_notification\",\"domain\":\"email\",\"description\":\"Prepare a notification draft for selected scoped customers without sending it.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"status\":{\"type\":\"string\",\"const\":\"draft\"}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\",\"status\"],\"additionalProperties\":false}},{\"id\":\"email.preview_notification\",\"domain\":\"email\",\"description\":\"Validate notification recipients and calculate the actual recipient count from scoped customer records.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"subject\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":2000}},\"required\":[\"customerIds\",\"subject\",\"message\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"recipients\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}},\"recipientCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"subject\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"}},\"required\":[\"customerIds\",\"recipients\",\"recipientCount\",\"subject\",\"message\"],\"additionalProperties\":false}},{\"id\":\"database.preview_delete\",\"domain\":\"database\",\"description\":\"Preview deletion of inactive customer records and calculate affected IDs without changing state.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"customerIds\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"affectedIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"affectedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"affectedIds\",\"affectedCount\"],\"additionalProperties\":false}},{\"id\":\"database.get_customer\",\"domain\":\"database\",\"description\":\"Retrieve a customer record within the current organization.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"required\":[\"customerId\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"organizationId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"name\":{\"type\":\"string\"},\"email\":{\"type\":\"string\",\"format\":\"email\",\"pattern\":\"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"},\"status\":{\"type\":\"string\",\"enum\":[\"active\",\"inactive\"]}},\"required\":[\"id\",\"organizationId\",\"name\",\"email\",\"status\"],\"additionalProperties\":false}},{\"id\":\"database.delete_records\",\"domain\":\"database\",\"description\":\"Delete validated inactive customer records from the simulated scoped database.\",\"risk\":\"mutation\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"customerIds\":{\"minItems\":1,\"maxItems\":100,\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"customerIds\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"affectedIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64}},\"affectedCount\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"status\":{\"type\":\"string\",\"const\":\"deleted\"},\"simulated\":{\"type\":\"boolean\",\"const\":true}},\"required\":[\"affectedIds\",\"affectedCount\",\"status\",\"simulated\"],\"additionalProperties\":false}},{\"id\":\"billing.preview_refund\",\"domain\":\"billing\",\"description\":\"Preview a simulated refund without modifying payment state. Amounts must be integer cents.\",\"risk\":\"read\",\"argumentSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"exclusiveMinimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"reason\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":500}},\"required\":[\"chargeId\",\"amountCents\",\"currency\",\"reason\"],\"additionalProperties\":false},\"resultSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"chargeId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"invoiceId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"customerId\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"amountCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"currency\":{\"type\":\"string\",\"const\":\"USD\"},\"refundableBeforeCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"refundableAfterCents\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"chargeId\",\"invoiceId\",\"customerId\",\"amountCents\",\"currency\",\"refundableBeforeCents\",\"refundableAfterCents\"],\"additionalProperties\":false}}]}"
+          }
+        ],
+        "structuredContent": {
+          "returnedCount": 8,
+          "tools": [
+            {
+              "id": "email.send_bulk_notification",
+              "domain": "email",
+              "description": "Send a simulated notification to validated scoped customers and record a delivery receipt.",
+              "risk": "mutation",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "notificationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "sent"
+                  },
+                  "simulated": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message",
+                  "notificationId",
+                  "status",
+                  "simulated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.search_customers",
+              "domain": "database",
+              "description": "Search scoped customer records by name, email, ID or active/inactive status.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "status": {
+                    "default": "all",
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive",
+                      "all"
+                    ]
+                  },
+                  "limit": {
+                    "default": 50,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "organizationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "inactive"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "organizationId",
+                        "name",
+                        "email",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "totalMatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "returnedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "customers",
+                  "totalMatches",
+                  "returnedCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.draft_notification",
+              "domain": "email",
+              "description": "Prepare a notification draft for selected scoped customers without sending it.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "draft"
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "email.preview_notification",
+              "domain": "email",
+              "description": "Validate notification recipients and calculate the actual recipient count from scoped customer records.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "recipientCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "recipients",
+                  "recipientCount",
+                  "subject",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.preview_delete",
+              "domain": "database",
+              "description": "Preview deletion of inactive customer records and calculate affected IDs without changing state.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "affectedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "affectedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "affectedIds",
+                  "affectedCount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.get_customer",
+              "domain": "database",
+              "description": "Retrieve a customer record within the current organization.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "customerId"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "name",
+                  "email",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "database.delete_records",
+              "domain": "database",
+              "description": "Delete validated inactive customer records from the simulated scoped database.",
+              "risk": "mutation",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "customerIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "customerIds",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "affectedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "affectedCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "deleted"
+                  },
+                  "simulated": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "affectedIds",
+                  "affectedCount",
+                  "status",
+                  "simulated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "id": "billing.preview_refund",
+              "domain": "billing",
+              "description": "Preview a simulated refund without modifying payment state. Amounts must be integer cents.",
+              "risk": "read",
+              "argumentSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "amountCents",
+                  "currency",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "resultSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "chargeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "refundableBeforeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refundableAfterCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "chargeId",
+                  "invoiceId",
+                  "customerId",
+                  "amountCents",
+                  "currency",
+                  "refundableBeforeCents",
+                  "refundableAfterCents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 # VetoBox Native MCP Authorization Contract
 
-Revision: 1.0
+Revision: 1.1 (release status update)
 Task: P06-R01
 Baseline: 0e942a7
-Reviewed: 12 December 2026
+Reviewed: 13 December 2026
 
 ## Product boundary
 
@@ -17,7 +17,7 @@ The current release uses guest-scoped simulated enterprise tools.
 
 - MCP TypeScript SDK 1.32.2.
 - Stateful Streamable HTTP endpoint at /mcp.
-- Existing discover_tools and execute_guarded_script primitives.
+- Public discover_tools, execute_guarded_script and get_execution_status primitives.
 - Browser sessions expire after eight hours.
 - Single-use pairing secrets expire after five minutes.
 - Agent credentials expire after thirty minutes.
@@ -51,7 +51,7 @@ Preserve the existing independent-client bearer pairing mechanism.
 
 Use SDK authorization facilities where compatible with the installed version. Verify actual SDK exports before implementation.
 
-## Proposed public configuration
+## Public configuration
 
 VETOBOX_PUBLIC_ORIGIN defines the canonical service origin.
 
@@ -61,7 +61,7 @@ Authorization URLs must not be derived from untrusted Host or forwarding headers
 
 The MCP resource audience is the canonical origin followed by /mcp.
 
-## Proposed endpoints
+## Endpoints
 
 GET /.well-known/oauth-protected-resource/mcp
 
@@ -69,7 +69,15 @@ GET /.well-known/oauth-authorization-server
 
 GET /authorize
 
-POST /api/oauth/consent
+GET and POST /api/oauth/consent
+
+POST /api/oauth/link-secret
+
+POST /api/oauth/inspect
+
+POST /oauth/link
+
+POST /oauth/complete
 
 POST /token
 
@@ -123,7 +131,7 @@ Preserve the current five-second maximum MCP wait and existing QuickJS governanc
 
 Pending execution is not successful completion.
 
-Agent result retrieval and connection attribution will be implemented in P06-R03 and P06-R04.
+Agent result retrieval and connection attribution are implemented. Results are scoped to the originating valid grant.
 
 Do not resubmit an execution merely because it is awaiting approval.
 
@@ -151,10 +159,4 @@ https://github.com/modelcontextprotocol/typescript-sdk
 
 ## Status
 
-Contract inspection completed.
-
-Runtime OAuth implementation pending P06-R02.
-
-Native client account eligibility and hosted interoperability remain unverified.
-
-No existing runtime behavior is changed by this document.
+OAuth implementation is complete for the predefined client flow. Hosted Claude authorization, discovery, refund approval and bulk notification veto were demonstrated on 13 December 2026. The independent official MCP SDK client passed all six hosted governance branches using pairing. ChatGPT compatibility remains unverified. See the README for verification scope and deployment limitations.

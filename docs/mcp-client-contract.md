@@ -26,6 +26,8 @@ authentication credential.
 
 ## 2. Pairing and authentication
 
+Native Claude OAuth is also supported through the predefined client authorization flow. See [the native authorization contract](native-mcp-authorization-contract.md). The pairing procedure below applies to independent SDK clients.
+
 1. A human operator creates a browser session
    through POST /api/session with an empty JSON
    object.
@@ -352,7 +354,7 @@ Dynamic client registration and refresh tokens are not supported in this release
 
 Existing custom bearer pairing remains supported.
 
-Claude is the primary native client target. Actual native interoperability remains subject to hosted verification. Independent MCP SDK verification does not establish native Claude or ChatGPT compatibility.
+Claude is the primary native client target and hosted interoperability has been verified. Independent MCP SDK verification has also been completed. Native ChatGPT compatibility remains unverified.
 
 ## Individual AI connections
 
@@ -399,6 +401,6 @@ The operator discovers active executions through GET /api/runs/active and observ
 
 Local authorization, transport, execution and security tests are required before closing Phase 06.
 
-Actual native AI connectivity over public HTTPS must be verified during Phase 08 or Phase 09.
+Hosted HTTPS verification completed on 13 December 2026: native Claude OAuth, discovery, refund approval and bulk notification veto; independent SDK pairing and all six refund, notification and deletion decision branches. ChatGPT native integration remains unverified.
 
 VetoBox requires no internal LLM provider credentials. All enterprise tools in the guest environment are simulated.

@@ -39,6 +39,7 @@ import { ApprovalPanel } from "./components/execution/ApprovalPanel";
 import type { ExecutionRun } from "./api/contracts";
 
 import { Ecosystem } from "./components/workspace/Ecosystem";
+import { BenchmarkResults } from "./components/workspace/BenchmarkResults";
 
 const ToolRegistry = lazy(() => import("./components/workspace/ToolRegistry").then(module => ({ default: module.ToolRegistry })));
 
@@ -787,19 +788,7 @@ function App() {
                           <McpConnect workspace={workspace} />
                         ) : (
                           <GlassPanel>
-                            <EmptyState
-                              icon={activeView.icon}
-                              title="Benchmark measurements pending"
-                              description="Measured schema context usage and execution comparisons will appear here after reproducible benchmark collection."
-                            />
-
-                            <p className="benchmark-methodology">
-                              Benchmark comparisons will use the actual
-                              connector schemas, MCP primitives and discovery
-                              responses. Upfront context usage and total task
-                              usage will be reported separately. No estimated
-                              savings are presented as measured results.
-                            </p>
+                            <BenchmarkResults />
 
                             <div className="empty-state-action">
                               <Button onClick={focusPlayground}>

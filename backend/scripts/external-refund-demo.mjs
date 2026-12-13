@@ -4,7 +4,9 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-const BASE_URL = "http://localhost:3000";
+const BASE_URL =
+  process.env.VETOBOX_BASE_URL ??
+  "http://localhost:3000";
 
 const terminal = createInterface({
   input: process.stdin,
