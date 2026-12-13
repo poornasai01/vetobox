@@ -11,7 +11,10 @@ import {
 
 import { isTerminalStatus } from "../execution/execution-state.js";
 
-import type { ExecutionEngine } from "../execution/execution-engine.js";
+import type {
+  ExecutionEngine,
+  ExecutionAuthorization,
+} from "../execution/execution-engine.js";
 
 import type { ExecutionRepository } from "../persistence/execution-repository.js";
 
@@ -24,12 +27,15 @@ import { ToolDiscoveryService } from "../tools/tool-discovery.service.js";
 import {
   DiscoverToolsSchema,
   ExecuteGuardedScriptSchema,
+  ExecutionStatusSchema,
   type McpToolHandlers,
 } from "./mcp-tools.js";
 
 export const MCP_APPROVAL_POLL_INTERVAL_MS = 100;
 
 export interface McpExecutionScope {
+  readonly connectionId?: string;
+  readonly authorization?: ExecutionAuthorization;
   readonly sessionId: string;
 
   readonly allowedToolIds: ReadonlySet<string>;
@@ -130,6 +136,8 @@ function persistedResponse(
   repository: ExecutionRepository,
   sessionId: string,
   runId: string,
+  engine?: ExecutionEngine,
+  connectionId?: string,
 ): CallToolResult {
   const row = repository.getExecution(sessionId, runId);
 
@@ -147,6 +155,10 @@ function persistedResponse(
   }
 
   const status = row.status as ExecutionStatus;
+  const cached =
+    connectionId && status === ExecutionStatus.COMPLETED
+      ? engine?.getResult(sessionId, connectionId, runId)
+      : null;
 
   return response(
     {
@@ -160,9 +172,9 @@ function persistedResponse(
 
       completedAt: row.completed_at,
 
-      result: null,
+      result: cached?.result ?? null,
 
-      resultAvailable: false,
+      resultAvailable: cached != null,
 
       resultMetadata:
         typeof row.result_metadata_json === "string"
@@ -175,11 +187,10 @@ function persistedResponse(
           }
         : null,
 
-      followUpRequired: status === ExecutionStatus.AWAITING_APPROVAL,
+      followUpRequired: !isTerminalStatus(status),
     },
 
-    status !== ExecutionStatus.COMPLETED &&
-      status !== ExecutionStatus.AWAITING_APPROVAL,
+    isTerminalStatus(status) && status !== ExecutionStatus.COMPLETED,
   );
 }
 
@@ -218,7 +229,12 @@ export function createMcpServiceHandlers(
 
     return {
       sessionId: scope.sessionId,
-
+      ...(scope.connectionId !== undefined
+        ? { connectionId: scope.connectionId }
+        : {}),
+      ...(scope.authorization !== undefined
+        ? { authorization: scope.authorization }
+        : {}),
       allowedToolIds,
     };
   }
@@ -234,6 +250,32 @@ export function createMcpServiceHandlers(
   }
 
   return {
+    getExecutionStatus(input) {
+      const scope = authorizedScope();
+      if (
+        !scope?.connectionId ||
+        (scope.authorization && !scope.authorization.isValid())
+      )
+        return unauthorized();
+      const { runId } = ExecutionStatusSchema.parse(input);
+      const row = repository.getExecution(scope.sessionId, runId);
+      if (!row || row.connection_id !== scope.connectionId) {
+        return response(
+          { runId, error: { code: "EXECUTION_NOT_FOUND" } },
+          true,
+        );
+      }
+      const pending = engine.getSuspended(runId, scope.sessionId);
+      return pending
+        ? snapshotResponse(pending)
+        : persistedResponse(
+            repository,
+            scope.sessionId,
+            runId,
+            engine,
+            scope.connectionId,
+          );
+    },
     discoverTools(input) {
       const scope = authorizedScope();
 
@@ -284,16 +326,23 @@ export function createMcpServiceHandlers(
           sessionId: scope.sessionId,
 
           code: validated.code,
+          ...(scope.connectionId !== undefined
+            ? { connectionId: scope.connectionId }
+            : {}),
         },
         {
           allowedToolIds: scope.allowedToolIds,
 
           enforceSessionLimit: true,
-
+          ...(scope.authorization
+            ? { authorization: scope.authorization }
+            : {}),
           ...(signal ? { signal } : {}),
         },
       );
 
+      if (scope.authorization && !scope.authorization.isValid())
+        return unauthorized();
       if (initial.status !== ExecutionStatus.AWAITING_APPROVAL) {
         return snapshotResponse(initial);
       }
@@ -333,7 +382,15 @@ export function createMcpServiceHandlers(
           const pending = engine.getSuspended(runId, scope.sessionId);
 
           if (!pending) {
-            return persistedResponse(repository, scope.sessionId, runId);
+            if (scope.authorization && !scope.authorization.isValid())
+              return unauthorized();
+            return persistedResponse(
+              repository,
+              scope.sessionId,
+              runId,
+              engine,
+              scope.connectionId,
+            );
           }
         }
       } catch (error) {
@@ -351,13 +408,21 @@ export function createMcpServiceHandlers(
         return cancelRun(scope.sessionId, runId);
       }
 
+      if (scope.authorization && !scope.authorization.isValid())
+        return unauthorized();
       const latest = engine.getSuspended(runId, scope.sessionId);
 
       if (latest) {
         return snapshotResponse(latest);
       }
 
-      return persistedResponse(repository, scope.sessionId, runId);
+      return persistedResponse(
+        repository,
+        scope.sessionId,
+        runId,
+        engine,
+        scope.connectionId,
+      );
     },
   };
 }

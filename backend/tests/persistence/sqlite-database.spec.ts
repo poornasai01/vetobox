@@ -433,6 +433,21 @@ describe("Transactional schema migrations", () => {
     expect(readSchemaVersion(database)).toBe(CURRENT_SCHEMA_VERSION);
   });
 
+  it("upgrades version two executions without assigning historical runs to agents", () => {
+    initializeSchema(database, SCHEMA_MIGRATIONS.slice(0, 2));
+    database
+      .prepare(
+        "INSERT INTO executions (id, session_id, status, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .run("old", "guest", "CREATED", "2026-01-01T00:00:00Z");
+    expect(initializeSchema(database)).toBe(3);
+    expect(
+      database
+        .prepare("SELECT connection_id FROM executions WHERE id = ?")
+        .get("old"),
+    ).toEqual({ connection_id: null });
+  });
+
   it("applies only outstanding migrations", () => {
     initializeSchema(database, VERSION_ONE_MIGRATIONS);
 

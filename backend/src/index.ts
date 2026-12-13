@@ -27,11 +27,17 @@ const allowedOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const publicOrigin =
+  process.env.VETOBOX_PUBLIC_ORIGIN ??
+  (env.NODE_ENV === "production" ? undefined : `http://127.0.0.1:${env.PORT}`);
+
 const application = createApplication({
   databasePath,
 
   secureCookies: env.NODE_ENV === "production",
   allowedOrigins,
+
+  ...(publicOrigin ? { publicOrigin } : {}),
 });
 
 const server = application.app.listen(env.PORT, env.HOST, (error?: Error) => {

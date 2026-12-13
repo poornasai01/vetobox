@@ -37,6 +37,12 @@ export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = Object.freeze([
 
     sql: APPLICATION_SCHEMA_SQL,
   }),
+  Object.freeze({
+    version: 3,
+    name: "attribute_external_executions",
+    sql: `ALTER TABLE executions ADD COLUMN connection_id TEXT
+      CHECK (connection_id IS NULL OR length(connection_id) = 36);`,
+  }),
 ]);
 
 export const CURRENT_SCHEMA_VERSION = SCHEMA_MIGRATIONS.length;

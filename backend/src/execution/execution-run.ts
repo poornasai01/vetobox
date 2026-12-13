@@ -18,6 +18,7 @@ export class ExecutionRun {
 
   readonly #sessionId: string;
   readonly #code: string;
+  readonly #connectionId: string | undefined;
 
   readonly #createdAt = new Date().toISOString();
 
@@ -43,6 +44,7 @@ export class ExecutionRun {
 
     this.#sessionId = input.sessionId;
     this.#code = input.code;
+    this.#connectionId = input.connectionId;
   }
 
   get sessionId(): string {
@@ -122,6 +124,9 @@ export class ExecutionRun {
     return {
       id: this.id,
       sessionId: this.#sessionId,
+      ...(this.#connectionId !== undefined
+        ? { connectionId: this.#connectionId }
+        : {}),
       status: this.#status,
       createdAt: this.#createdAt,
       startedAt: this.#startedAt,

@@ -21,6 +21,8 @@ export interface AppOptions {
   readonly mcpRouter?: Router;
 
   readonly security?: SecurityOptions;
+
+  readonly oauthRouter?: Router;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -51,6 +53,10 @@ export function createApp(options: AppOptions = {}) {
   );
 
   app.use("/health", healthRouter);
+
+  if (options.oauthRouter) {
+    app.use(options.oauthRouter);
+  }
 
   if (options.sessionRouter) {
     app.use("/api/session", options.sessionRouter);

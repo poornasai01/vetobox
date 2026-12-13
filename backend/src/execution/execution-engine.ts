@@ -1,5 +1,7 @@
 import { performance } from "node:perf_hooks";
 
+import { ExecutionResultCache } from "./execution-result-cache.js";
+
 import { ExecutionRun } from "./execution-run.js";
 
 import { EXECUTION_LIMITS } from "./execution-limits.js";
@@ -35,7 +37,21 @@ export interface ExecutionJournal {
   save(snapshot: ExecutionSnapshot): void;
 }
 
+// Grant lifetime is independent of the HTTP request lifetime.
+export interface ExecutionAuthorization {
+  readonly signal: AbortSignal;
+  isValid(): boolean;
+}
+
+function authorizationValid(authorization?: ExecutionAuthorization): boolean {
+  return (
+    authorization === undefined ||
+    (!authorization.signal.aborted && authorization.isValid())
+  );
+}
+
 export interface ExecutionOptions {
+  readonly authorization?: ExecutionAuthorization;
   readonly allowedToolIds?: ReadonlySet<string>;
 
   readonly signal?: AbortSignal;
@@ -44,7 +60,20 @@ export interface ExecutionOptions {
 }
 
 export class ExecutionEngine {
+  readonly #results = new ExecutionResultCache();
+
+  getResult(sessionId: string, connectionId: string, runId: string) {
+    return this.#results.get(sessionId, connectionId, runId);
+  }
+
   readonly #suspended = new Map<string, SuspendedExecution>();
+  readonly #authorizations = new Map<
+    string,
+    {
+      authorization: ExecutionAuthorization;
+      onAbort: () => void;
+    }
+  >();
 
   readonly #registryFactory: (identity: ApprovalIdentity) => MockToolRegistry;
 
@@ -83,7 +112,7 @@ export class ExecutionEngine {
 
     this.#persist(run.snapshot());
 
-    if (options.signal?.aborted) {
+    if (options.signal?.aborted || !authorizationValid(options.authorization)) {
       run.finish({
         status: ExecutionStatus.CANCELLED,
         error: {
@@ -143,6 +172,8 @@ export class ExecutionEngine {
     this.#activeBySession.set(run.sessionId, sessionActiveCount + 1);
 
     try {
+      if (options.authorization)
+        this.#registerAuthorization(run, options.authorization);
       const identity: ApprovalIdentity = {
         sessionId: run.sessionId,
         runId: run.id,
@@ -170,7 +201,10 @@ export class ExecutionEngine {
 
       run.attachRuntime(sandbox);
 
-      if (options.signal?.aborted) {
+      if (
+        options.signal?.aborted ||
+        !authorizationValid(options.authorization)
+      ) {
         run.finish({
           status: ExecutionStatus.CANCELLED,
           error: {
@@ -371,6 +405,7 @@ export class ExecutionEngine {
     }
 
     this.#disposed = true;
+    this.#results.dispose();
 
     let cleanupFailed = false;
 
@@ -401,15 +436,17 @@ export class ExecutionEngine {
     evaluation: SandboxEvaluationResult,
   ): ExecutionSnapshot {
     if (evaluation.ok === null) {
-      if (this.#disposed) {
+      if (
+        this.#disposed ||
+        !authorizationValid(this.#authorizations.get(run.id)?.authorization)
+      ) {
         run.finish({
           status: ExecutionStatus.CANCELLED,
           error: {
             code: ExecutionErrorCode.EXECUTION_CANCELLED,
-            message: "Execution engine is disposed.",
+            message: "Execution is no longer authorized.",
           },
         });
-
         return this.#persist(run.snapshot());
       }
 
@@ -529,7 +566,39 @@ export class ExecutionEngine {
       return null;
     }
 
+    if (!authorizationValid(this.#authorizations.get(runId)?.authorization)) {
+      this.#cancelUnauthorized(entry);
+      return null;
+    }
     return entry;
+  }
+
+  #registerAuthorization(
+    run: ExecutionRun,
+    authorization: ExecutionAuthorization,
+  ): void {
+    const onAbort = () => {
+      const entry = this.#suspended.get(run.id);
+      if (!entry) return;
+      try {
+        this.#cancelUnauthorized(entry);
+      } catch {
+        // #terminate releases the VM even if durable persistence fails.
+        console.error("Revoked execution cancellation persistence failed");
+      }
+    };
+    this.#authorizations.set(run.id, { authorization, onAbort });
+    authorization.signal.addEventListener("abort", onAbort, { once: true });
+  }
+
+  #cancelUnauthorized(entry: SuspendedExecution): ExecutionSnapshot {
+    return this.#terminate(entry, {
+      status: ExecutionStatus.CANCELLED,
+      error: {
+        code: ExecutionErrorCode.EXECUTION_CANCELLED,
+        message: "Agent connection expired or was revoked.",
+      },
+    });
   }
 
   #hasExpired(entry: SuspendedExecution): boolean {
@@ -580,11 +649,20 @@ export class ExecutionEngine {
 
   #persist(snapshot: ExecutionSnapshot): ExecutionSnapshot {
     this.#journal?.save(snapshot);
+    if (!this.#disposed) this.#results.save(snapshot);
 
     return snapshot;
   }
 
   #releaseRun(run: ExecutionRun): void {
+    const registered = this.#authorizations.get(run.id);
+    if (registered) {
+      registered.authorization.signal.removeEventListener(
+        "abort",
+        registered.onAbort,
+      );
+      this.#authorizations.delete(run.id);
+    }
     try {
       run.disposeRuntime();
     } finally {

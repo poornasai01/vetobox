@@ -291,6 +291,56 @@ describe("Operator REST API", () => {
     expect(secondBody.hasMore).toBe(false);
   });
 
+  it("lists active work independently of history and removes terminal work", async () => {
+    const pending = await execute();
+    await execute("return 1;");
+    await execute("return 2;", OTHER_SESSION);
+    const other = await execute(REFUND_CODE, OTHER_SESSION);
+    const response = await request("/runs/active");
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.pendingApprovalCount).toBe(1);
+    expect(body.runs).toHaveLength(1);
+    expect(body.runs[0]).toMatchObject({
+      runId: pending.body.runId,
+      source: "operator_or_legacy",
+      connectionId: null,
+      status: "AWAITING_APPROVAL",
+      pendingApproval: { id: pending.body.pendingApproval.id },
+    });
+    expect(body.runs[0].latestEventId).toBeGreaterThan(0);
+    expect(
+      (
+        await (
+          await request("/runs/active", "GET", undefined, OTHER_SESSION)
+        ).json()
+      ).runs,
+    ).toMatchObject([{ runId: other.body.runId }]);
+    expect(
+      (
+        await decide(
+          pending.body.runId,
+          pending.body.pendingApproval.id,
+          "VETO",
+        )
+      ).status,
+    ).toBe(200);
+    expect(await (await request("/runs/active")).json()).toEqual({
+      runs: [],
+      pendingApprovalCount: 0,
+    });
+  });
+
+  it("protects the active execution endpoint and rejects unexpected query parameters", async () => {
+    expect((await request("/runs/active", "GET", undefined, null)).status).toBe(
+      401,
+    );
+    expect((await request("/runs/active?limit=0")).status).toBe(400);
+    expect(
+      (await request("/runs/active?sessionId=another-operator")).status,
+    ).toBe(400);
+  });
+
   it("returns the current pending execution", async () => {
     const { body } = await execute();
 

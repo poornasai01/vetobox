@@ -41,6 +41,7 @@ export type ExecutionErrorCode =
 export interface ExecutionInput {
   sessionId: string;
   code: string;
+  connectionId?: string;
 }
 
 export interface ExecutionError {
@@ -73,6 +74,7 @@ export interface PendingApproval {
 export interface ExecutionSnapshot {
   readonly id: string;
   readonly sessionId: string;
+  readonly connectionId?: string;
   readonly status: ExecutionStatus;
 
   readonly createdAt: string;

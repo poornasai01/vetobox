@@ -132,7 +132,14 @@ function isProtectedPath(path: string): boolean {
     normalized === "/api" ||
     normalized.startsWith("/api/") ||
     normalized === "/mcp" ||
-    normalized.startsWith("/mcp/")
+    normalized.startsWith("/mcp/") ||
+    normalized === "/authorize" ||
+    normalized.startsWith("/authorize/") ||
+    normalized === "/token" ||
+    normalized.startsWith("/token/") ||
+    normalized === "/oauth" ||
+    normalized.startsWith("/oauth/") ||
+    normalized.startsWith("/.well-known/oauth-")
   );
 }
 
@@ -248,7 +255,15 @@ export function createSecurityMiddleware(
       return;
     }
 
-    if (request.get("sec-fetch-site") === "cross-site") {
+    const authorizationNavigation =
+      path === "/authorize" &&
+      request.method === "GET" &&
+      request.get("sec-fetch-mode") === "navigate";
+
+    if (
+      request.get("sec-fetch-site") === "cross-site" &&
+      !authorizationNavigation
+    ) {
       fail(
         request,
         response,

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type { Request } from "express";
+import type { ExecutionAuthorization } from "../execution/execution-engine.js";
 
 import { MockToolRegistry } from "../tools/mock-tool-registry.js";
 import { getCanonicalToolIds } from "../tools/tool-catalog.js";
@@ -16,6 +17,7 @@ export const AGENT_SESSION_TTL_MS = 30 * 60 * 1000;
 const MAX_BROWSER_SESSIONS = 128;
 const MAX_PAIRING_SECRETS = 128;
 const MAX_AGENT_CREDENTIALS = 256;
+export const MAX_CONNECTIONS_PER_GUEST = 8;
 
 interface BrowserSession {
   readonly sessionId: string;
@@ -25,6 +27,31 @@ interface BrowserSession {
 interface ScopedCredential {
   readonly ownerKey: string;
   readonly expiresAt: number;
+}
+
+interface AgentCredential extends ScopedCredential {
+  readonly connectionId: string;
+  readonly authenticationMethod: "oauth" | "pairing";
+  readonly createdAt: number;
+  readonly controller: AbortController;
+  readonly timer: ReturnType<typeof setTimeout>;
+  clientName: string;
+  identityVerification: "registered_client" | "self_reported" | "unknown";
+  initializedAt: number | null;
+  lastSeenAt: number | null;
+}
+
+export interface AgentSessionScope extends SessionScope {
+  readonly connectionId: string;
+  readonly authorization: ExecutionAuthorization;
+}
+
+function safeClientName(name: string, fallback: string): string {
+  const value = name.trim();
+  return /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,63}$/u.test(value) &&
+    !/[A-Za-z0-9_-]{43}/.test(value)
+    ? value
+    : fallback;
 }
 
 export interface SessionScope {
@@ -70,7 +97,7 @@ export class SessionStore {
 
   readonly #pairings = new Map<string, ScopedCredential>();
 
-  readonly #agents = new Map<string, ScopedCredential>();
+  readonly #agents = new Map<string, AgentCredential>();
 
   readonly #canonicalToolIds = getCanonicalToolIds(new MockToolRegistry());
 
@@ -91,15 +118,13 @@ export class SessionStore {
       }
     }
 
-    for (const credentials of [this.#pairings, this.#agents]) {
-      for (const [key, credential] of credentials) {
-        if (
-          credential.expiresAt <= now ||
-          !this.#browsers.has(credential.ownerKey)
-        ) {
-          credentials.delete(key);
-        }
+    for (const [key, pairing] of this.#pairings) {
+      if (pairing.expiresAt <= now || !this.#browsers.has(pairing.ownerKey)) {
+        this.#pairings.delete(key);
       }
+    }
+    for (const [key, agent] of this.#agents) {
+      if (!this.#isAgentValid(key, agent)) this.#removeAgent(key);
     }
   }
 
@@ -227,31 +252,162 @@ export class SessionStore {
       return null;
     }
 
-    if (this.#agents.size >= MAX_AGENT_CREDENTIALS) {
-      throw new SessionCapacityError();
+    // Issuance and consumption are synchronous; capacity failures do not
+    // consume an otherwise valid pairing secret.
+    const credential = this.#issueAgent(
+      pairing.ownerKey,
+      "pairing",
+      "MCP client",
+    );
+    this.#pairings.delete(key);
+    return credential;
+  }
+
+  issueAgentForSession(sessionId: string, clientName = "OAuth client") {
+    if (this.#disposed) {
+      return null;
     }
 
-    // Consume before issuing the new credential.
-    // This function is synchronous, so concurrent
-    // redemption cannot consume the secret twice.
-    this.#pairings.delete(key);
+    this.cleanup();
 
-    const accessToken = randomToken();
-
-    const expiresAt = Math.min(
-      owner.expiresAt,
-      this.#now() + AGENT_SESSION_TTL_MS,
+    const entry = [...this.#browsers.entries()].find(
+      ([, browser]) => browser.sessionId === sessionId,
     );
 
-    this.#agents.set(digest(accessToken), {
-      ownerKey: pairing.ownerKey,
-      expiresAt,
-    });
+    if (!entry) {
+      return null;
+    }
 
-    return {
-      accessToken,
+    return this.#issueAgent(entry[0], "oauth", clientName);
+  }
+
+  #issueAgent(
+    ownerKey: string,
+    authenticationMethod: AgentCredential["authenticationMethod"],
+    clientName: string,
+  ) {
+    const owner = this.#browsers.get(ownerKey)!;
+    const count = [...this.#agents.values()].filter(
+      (agent) => agent.ownerKey === ownerKey,
+    ).length;
+    if (
+      this.#agents.size >= MAX_AGENT_CREDENTIALS ||
+      count >= MAX_CONNECTIONS_PER_GUEST
+    ) {
+      throw new SessionCapacityError();
+    }
+    const accessToken = randomToken();
+    const key = digest(accessToken);
+    const createdAt = this.#now();
+    const expiresAt = Math.min(
+      owner.expiresAt,
+      createdAt + AGENT_SESSION_TTL_MS,
+    );
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => this.#removeAgent(key),
+      Math.max(1, expiresAt - createdAt),
+    );
+    timer.unref();
+    this.#agents.set(key, {
+      ownerKey,
       expiresAt,
-    };
+      createdAt,
+      controller,
+      timer,
+      connectionId: randomUUID(),
+      authenticationMethod,
+      clientName: safeClientName(clientName, "MCP client"),
+      identityVerification:
+        authenticationMethod === "oauth" ? "registered_client" : "unknown",
+      initializedAt: null,
+      lastSeenAt: null,
+    });
+    return { accessToken, expiresAt };
+  }
+
+  #isAgentValid(key: string, agent: AgentCredential): boolean {
+    const now = this.#now();
+    const owner = this.#browsers.get(agent.ownerKey);
+    return (
+      !this.#disposed &&
+      this.#agents.get(key) === agent &&
+      !agent.controller.signal.aborted &&
+      agent.expiresAt > now &&
+      owner !== undefined &&
+      owner.expiresAt > now
+    );
+  }
+
+  #removeAgent(key: string): void {
+    const agent = this.#agents.get(key);
+    if (!agent) return;
+    this.#agents.delete(key);
+    clearTimeout(agent.timer);
+    agent.controller.abort();
+  }
+
+  markAgentInitialized(key: string, reportedName: string): void {
+    const agent = this.#agents.get(key);
+    if (!agent || !this.#isAgentValid(key, agent)) return;
+    const now = this.#now();
+    if (agent.initializedAt === null) {
+      agent.initializedAt = now;
+      if (agent.authenticationMethod === "pairing") {
+        const name = safeClientName(reportedName, "MCP client");
+        agent.clientName = name;
+        agent.identityVerification =
+          name === "MCP client" ? "unknown" : "self_reported";
+      }
+    }
+    agent.lastSeenAt = now;
+  }
+
+  recordAgentActivity(key: string): void {
+    const agent = this.#agents.get(key);
+    if (
+      agent &&
+      this.#isAgentValid(key, agent) &&
+      agent.initializedAt !== null
+    ) {
+      agent.lastSeenAt = this.#now();
+    }
+  }
+
+  listConnections(request: Request) {
+    const ownerKey = this.#browserKey(request);
+    if (!ownerKey) return null;
+    return [...this.#agents.values()]
+      .filter((agent) => agent.ownerKey === ownerKey)
+      .map((agent) => ({
+        connectionId: agent.connectionId,
+        clientName: agent.clientName,
+        authenticationMethod: agent.authenticationMethod,
+        identityVerification: agent.identityVerification,
+        createdAt: new Date(agent.createdAt).toISOString(),
+        expiresAt: new Date(agent.expiresAt).toISOString(),
+        initializedAt:
+          agent.initializedAt === null
+            ? null
+            : new Date(agent.initializedAt).toISOString(),
+        lastSeenAt:
+          agent.lastSeenAt === null
+            ? null
+            : new Date(agent.lastSeenAt).toISOString(),
+        status: agent.initializedAt === null ? "authorized" : "initialized",
+      }));
+  }
+
+  revokeConnection(request: Request, connectionId: string): string | null {
+    const ownerKey = this.#browserKey(request);
+    if (!ownerKey) return null;
+    for (const [key, agent] of this.#agents) {
+      if (agent.ownerKey === ownerKey && agent.connectionId === connectionId) {
+        this.#removeAgent(key);
+        return key;
+      }
+    }
+    return null;
   }
 
   authenticateAgent(request: Request): string | null {
@@ -274,7 +430,7 @@ export class SessionStore {
     return this.#agents.has(key) ? key : null;
   }
 
-  resolveAgent(credentialKey: string): SessionScope | null {
+  resolveAgent(credentialKey: string): AgentSessionScope | null {
     if (this.#disposed) {
       return null;
     }
@@ -283,7 +439,17 @@ export class SessionStore {
 
     const credential = this.#agents.get(credentialKey);
 
-    return credential ? this.#scope(credential.ownerKey) : null;
+    if (!credential) return null;
+    const scope = this.#scope(credential.ownerKey);
+    if (!scope) return null;
+    return {
+      ...scope,
+      connectionId: credential.connectionId,
+      authorization: {
+        signal: credential.controller.signal,
+        isValid: () => this.#isAgentValid(credentialKey, credential),
+      },
+    };
   }
 
   dispose(): void {
@@ -291,6 +457,6 @@ export class SessionStore {
 
     this.#browsers.clear();
     this.#pairings.clear();
-    this.#agents.clear();
+    for (const key of this.#agents.keys()) this.#removeAgent(key);
   }
 }

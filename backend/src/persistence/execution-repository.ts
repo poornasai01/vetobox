@@ -139,15 +139,17 @@ export class ExecutionRepository {
             id,
             session_id,
             status,
-            created_at
+            created_at,
+            connection_id
           )
-          VALUES (?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?)
         `,
         ).run(
           snapshot.id,
           snapshot.sessionId,
           snapshot.status,
           snapshot.createdAt,
+          snapshot.connectionId ?? null,
         );
       } else {
         assertTransition(current.status as ExecutionStatus, snapshot.status);

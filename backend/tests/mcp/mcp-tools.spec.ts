@@ -50,6 +50,11 @@ describe("VetoBox public MCP primitives", () => {
       discoverTools,
 
       executeGuardedScript,
+      getExecutionStatus: vi
+        .fn()
+        .mockResolvedValue({
+          content: [{ type: "text", text: "Status response" }],
+        }),
     });
 
     client = new Client({
@@ -73,11 +78,15 @@ describe("VetoBox public MCP primitives", () => {
     }
   });
 
-  it("exposes exactly two public MCP tools", async () => {
+  it("exposes exactly three public MCP tools", async () => {
     const result = await client.listTools();
 
     expect(result.tools.map((tool) => tool.name).sort()).toEqual(
-      [MCP_TOOL_NAMES.DISCOVER, MCP_TOOL_NAMES.EXECUTE].sort(),
+      [
+        MCP_TOOL_NAMES.DISCOVER,
+        MCP_TOOL_NAMES.EXECUTE,
+        MCP_TOOL_NAMES.STATUS,
+      ].sort(),
     );
   });
 

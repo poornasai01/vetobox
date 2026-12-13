@@ -13,6 +13,7 @@ import { mcpRequestContext } from "./mcp-request-context.js";
 export const MCP_TOOL_NAMES = {
   DISCOVER: "discover_tools",
   EXECUTE: "execute_guarded_script",
+  STATUS: "get_execution_status",
 } as const;
 
 export const MAX_MCP_APPROVAL_WAIT_MS = 5000;
@@ -42,7 +43,14 @@ export type ExecuteGuardedScriptInput = z.output<
   typeof ExecuteGuardedScriptSchema
 >;
 
+export const ExecutionStatusSchema = z.strictObject({
+  runId: z.string().uuid(),
+});
+
 export interface McpToolHandlers {
+  getExecutionStatus(
+    input: z.output<typeof ExecutionStatusSchema>,
+  ): CallToolResult | Promise<CallToolResult>;
   discoverTools(
     input: DiscoverToolsInput,
   ): CallToolResult | Promise<CallToolResult>;
@@ -67,6 +75,9 @@ function toolError(message: string): CallToolResult {
 }
 
 export const unavailableToolHandlers: McpToolHandlers = Object.freeze({
+  getExecutionStatus() {
+    return toolError("Execution status service is unavailable.");
+  },
   discoverTools() {
     return toolError("Discovery service is unavailable.");
   },
@@ -110,6 +121,29 @@ export function registerVetoBoxTools(
   );
 
   server.registerTool(
+    MCP_TOOL_NAMES.STATUS,
+    {
+      title: "Get execution status",
+      description:
+        "Read the status and available result of your existing execution by runId. Poll sparingly after human approval; never resubmit a pending script. Simulated enterprise tools only.",
+      inputSchema: ExecutionStatusSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (input) => {
+      try {
+        return await handlers.getExecutionStatus(input);
+      } catch {
+        return toolError("Execution status retrieval failed.");
+      }
+    },
+  );
+
+  server.registerTool(
     MCP_TOOL_NAMES.EXECUTE,
     {
       title: "Execute governed JavaScript",
@@ -121,7 +155,8 @@ export function registerVetoBoxTools(
         "Return a JSON-compatible result. " +
         "Every connector invocation is subject to policy enforcement. " +
         "Sensitive operations may suspend execution for human approval. " +
-        "A veto prevents the pending operation and remaining script execution.",
+        "A veto prevents the pending operation and remaining script execution. " +
+        "For a pending run, use get_execution_status with its runId; never resubmit. Tools are simulated.",
 
       inputSchema: ExecuteGuardedScriptSchema,
 

@@ -68,7 +68,7 @@ do not survive a server restart.
 
 ## 3. Public tools
 
-The MCP server exposes exactly two public tools.
+The MCP server exposes exactly three public tools: discover_tools, execute_guarded_script and get_execution_status.
 
 ### discover_tools
 
@@ -224,21 +224,13 @@ operator endpoints.
 
 Run IDs and approval IDs are not credentials.
 
-There is no additional agent-facing polling or
-approval MCP primitive in this version.
-
-When a pending reference has been returned,
-the operator interface is responsible for tracking
-and displaying subsequent execution outcomes.
+Use get_execution_status({runId}) to read an existing execution. Only the originating grant in the same guest can retrieve it. Poll sparingly (e.g. every 3–5 seconds); do not resubmit or use polling to approve. The operator alone makes approval decisions.
 
 ## 7. Result availability
 
 Raw results are returned directly when available.
 
-If an execution completes during the MCP
-bounded approval wait, the durable terminal
-status and result metadata can be returned
-without the original raw result.
+Completed agent results are cached in process memory for up to five minutes, at most 32 entries and 256 KiB per entry; oldest entries are evicted under pressure. The originating valid grant can retrieve them through status or a bounded approval wait. Expiry, eviction or restart can leave only safe durable metadata. No raw result is persisted.
 
 Historical raw script results and approval
 arguments are not persisted.
@@ -330,3 +322,83 @@ or emails are performed against external systems.
 
 The deployment model is a single application
 process with SQLite persistence.
+
+## Operator active execution monitoring
+
+`GET /api/runs/active` requires the guest browser credential and accepts no query parameters. It returns `{ runs, pendingApprovalCount }`, independent of paginated history. Runs carry the same snapshot and `latestEventId` contract as existing operator endpoints. `connectionId` is the originating grant ID for attributed external executions, otherwise null. `source` is `mcp` for attributed external executions or `operator_or_legacy` for unattributed records (including browser simulations and older records whose origin cannot be proven). The endpoint reconciles suspended-run expiry and never silently truncates active work; an invariant violation returns 503. Polling this endpoint does not submit scripts or authorize mutations. Per-run SSE remains the detailed event channel.
+
+## Native OAuth authorization
+
+When a canonical public origin is configured through VETOBOX_PUBLIC_ORIGIN, VetoBox exposes OAuth authorization endpoints.
+
+- GET /.well-known/oauth-protected-resource/mcp
+- GET /.well-known/oauth-authorization-server
+- GET /authorize
+- POST /token
+
+The authorization flow uses predefined clients, authorization codes, PKCE S256, exact redirect validation and explicit guest consent.
+
+Production requires HTTPS. Loopback HTTP is permitted for local development.
+
+The original guest generates a temporary linking secret through the authenticated consent page at /api/oauth/consent.
+
+The external authorization transaction must be linked to that guest before consent. Other guests cannot inspect or decide the bound transaction.
+
+Authorization codes are single-use and expire after sixty seconds.
+
+Agent access tokens expire after thirty minutes or when the parent guest expires, whichever occurs first.
+
+Dynamic client registration and refresh tokens are not supported in this release.
+
+Existing custom bearer pairing remains supported.
+
+Claude is the primary native client target. Actual native interoperability remains subject to hosted verification. Independent MCP SDK verification does not establish native Claude or ChatGPT compatibility.
+
+## Individual AI connections
+
+Each authorized agent grant has an independent connection ID and bounded lifetime.
+
+A guest can maintain up to eight simultaneous agent grants, subject to global capacity.
+
+Operator endpoints:
+
+- GET /api/session/connections
+- DELETE /api/session/connections/:connectionId
+
+Revocation requires the owning browser credential. Send an empty JSON object with the DELETE request.
+
+Connection metadata distinguishes authorization from MCP initialization and recent activity.
+
+Client names are registered-client labels or self-reported identities, not cryptographically verified platform identities.
+
+Revocation invalidates the individual grant, closes its transports and cancels its outstanding suspended executions. Other valid grants belonging to the same guest remain independent.
+
+Expired and revoked grants cannot retrieve execution results or authorize continuation.
+
+Previously committed effects are not rolled back.
+
+## External execution lifecycle
+
+The supported public MCP primitives are:
+
+1. discover_tools
+2. execute_guarded_script
+3. get_execution_status
+
+After receiving AWAITING_APPROVAL, retain the run ID. Poll get_execution_status sparingly rather than resubmitting the original script.
+
+Only the originating valid agent grant may retrieve its execution outcome.
+
+Human approval remains exclusive to the authenticated operator.
+
+Completed raw results are temporary and may become unavailable after expiry, eviction or restart.
+
+The operator discovers active executions through GET /api/runs/active and observes individual execution traces through the existing scoped SSE endpoint.
+
+## Deployment verification boundary
+
+Local authorization, transport, execution and security tests are required before closing Phase 06.
+
+Actual native AI connectivity over public HTTPS must be verified during Phase 08 or Phase 09.
+
+VetoBox requires no internal LLM provider credentials. All enterprise tools in the guest environment are simulated.

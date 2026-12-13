@@ -224,10 +224,10 @@ describe("SQLite application schema", () => {
     ).run(recipientsJson, CREATED_AT);
   }
 
-  it("initializes application schema version two", () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(2);
+  it("initializes application schema version three", () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(3);
 
-    expect(database.schemaVersion).toBe(2);
+    expect(database.schemaVersion).toBe(3);
   });
 
   it("creates all required application tables", () => {
@@ -827,7 +827,7 @@ describe("SQLite application schema", () => {
 
       expect(initializeSchema(raw, SCHEMA_MIGRATIONS.slice(0, 1))).toBe(1);
 
-      expect(initializeSchema(raw)).toBe(2);
+      expect(initializeSchema(raw)).toBe(3);
 
       expect(
         raw
@@ -845,7 +845,7 @@ describe("SQLite application schema", () => {
         name: "executions",
       });
 
-      expect(initializeSchema(raw)).toBe(2);
+      expect(initializeSchema(raw)).toBe(3);
     } finally {
       raw.close();
     }

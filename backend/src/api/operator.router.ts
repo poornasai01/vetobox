@@ -121,6 +121,10 @@ function persistedRun(
 
   return {
     runId: String(row.id),
+    connectionId:
+      typeof row.connection_id === "string" ? row.connection_id : null,
+    source:
+      typeof row.connection_id === "string" ? "mcp" : "operator_or_legacy",
     status,
     terminal: isTerminalStatus(status),
     createdAt: row.created_at,
@@ -144,6 +148,8 @@ function liveRun(snapshot: ExecutionSnapshot) {
 
   return {
     runId: snapshot.id,
+    connectionId: snapshot.connectionId ?? null,
+    source: snapshot.connectionId ? "mcp" : "operator_or_legacy",
     status: snapshot.status,
     terminal: isTerminalStatus(snapshot.status),
     createdAt: snapshot.createdAt,
@@ -397,6 +403,65 @@ export function createOperatorRouter(options: OperatorRouterOptions) {
         limit,
         offset,
         hasMore: rows.length > limit,
+      });
+    }),
+  );
+
+  // Active executions are queried independently of historical pagination.
+  router.get(
+    "/runs/active",
+    authorized((request, response, scope) => {
+      if (Object.keys(request.query).length !== 0) {
+        invalidInput(response);
+        return;
+      }
+
+      const rows = repository.database.connection
+        .prepare(
+          `
+          SELECT * FROM executions
+          WHERE session_id = ?
+            AND status IN ('CREATED', 'RUNNING', 'AWAITING_APPROVAL')
+          ORDER BY created_at DESC, id DESC
+          LIMIT ?
+        `,
+        )
+        .all(scope.sessionId, EXECUTION_LIMITS.maxConcurrentExecutions + 1);
+
+      // Never silently omit pending work if the runtime invariant is violated.
+      if (rows.length > EXECUTION_LIMITS.maxConcurrentExecutions) {
+        fail(
+          response,
+          503,
+          "SERVICE_UNAVAILABLE",
+          "Active execution limit exceeded.",
+        );
+        return;
+      }
+
+      const runs = rows.flatMap<
+        (ReturnType<typeof liveRun> | ReturnType<typeof persistedRun>) & {
+          latestEventId: number;
+        }
+      >((row) => {
+        const runId = String(row.id);
+        const pending = engine.getSuspended(runId, scope.sessionId);
+        if (pending) {
+          return [withRevision(scope.sessionId, liveRun(pending))];
+        }
+        // getSuspended can reconcile expiry or invalid authorization.
+        const current = repository.getExecution(scope.sessionId, runId);
+        if (!current || isTerminalStatus(current.status as ExecutionStatus)) {
+          return [];
+        }
+        return [withRevision(scope.sessionId, persistedRun(current))];
+      });
+
+      response.json({
+        runs,
+        pendingApprovalCount: runs.filter(
+          (run) => run.status === ExecutionStatus.AWAITING_APPROVAL,
+        ).length,
       });
     }),
   );

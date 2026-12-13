@@ -2,6 +2,10 @@ import { createApp } from "./app.js";
 
 import { SessionStore } from "./auth/session-store.js";
 
+import { createOAuthConfiguration } from "./auth/oauth/oauth-config.js";
+
+import { createOAuthRouter } from "./auth/oauth/oauth-router.js";
+
 import { createSessionRouter } from "./api/session.router.js";
 
 import { createOperatorRouter } from "./api/operator.router.js";
@@ -24,9 +28,16 @@ export interface ApplicationOptions {
   readonly now?: () => number;
 
   readonly allowedOrigins?: readonly string[];
+
+  readonly publicOrigin?: string;
 }
 
 export function createApplication(options: ApplicationOptions) {
+  const oauthConfiguration =
+    options.publicOrigin === undefined
+      ? undefined
+      : createOAuthConfiguration(options.publicOrigin, options.secureCookies);
+
   const database = new SqliteDatabase({
     path: options.databasePath,
   });
@@ -36,7 +47,15 @@ export function createApplication(options: ApplicationOptions) {
 
     const sessions = new SessionStore(options.now);
 
-    const sessionRouter = createSessionRouter(sessions, options.secureCookies);
+    const oauth = oauthConfiguration
+      ? createOAuthRouter(
+          oauthConfiguration,
+
+          sessions,
+
+          options.now ?? Date.now,
+        )
+      : undefined;
 
     const operator = createOperatorRouter({
       engine: services.engine,
@@ -47,7 +66,16 @@ export function createApplication(options: ApplicationOptions) {
     });
 
     const gateway = createMcpTransportRouter({
+      ...(oauthConfiguration
+        ? {
+            resourceMetadataUrl: oauthConfiguration.resourceMetadataUrl,
+          }
+        : {}),
+
       authenticate: (request) => sessions.authenticateAgent(request),
+      onInitialized: (principal, name) =>
+        sessions.markAgentInitialized(principal, name),
+      onActivity: (principal) => sessions.recordAgentActivity(principal),
 
       isPrincipalValid: (principal) =>
         sessions.resolveAgent(principal) !== null,
@@ -64,15 +92,30 @@ export function createApplication(options: ApplicationOptions) {
         ),
     });
 
+    const sessionRouter = createSessionRouter(
+      sessions,
+      options.secureCookies,
+      gateway.closePrincipal,
+    );
     const app = createApp({
       sessionRouter,
+
+      ...(oauth
+        ? {
+            oauthRouter: oauth.router,
+          }
+        : {}),
 
       operatorRouter: operator.router,
 
       mcpRouter: gateway.router,
 
       security: {
-        allowedOrigins: options.allowedOrigins ?? [],
+        allowedOrigins: [
+          ...(options.allowedOrigins ?? []),
+
+          ...(oauthConfiguration ? [oauthConfiguration.origin] : []),
+        ],
 
         now: options.now ?? Date.now,
 
@@ -100,6 +143,8 @@ export function createApplication(options: ApplicationOptions) {
 
     function stopAcceptingRequests(): Promise<void> {
       if (!shutdownPromise) {
+        oauth?.dispose();
+
         sessions.dispose();
 
         operator.dispose();

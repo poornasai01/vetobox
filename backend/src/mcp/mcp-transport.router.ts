@@ -26,6 +26,7 @@ interface McpSession {
   readonly id: string;
 
   readonly principal: string;
+  readonly clientName: string;
 
   readonly server: McpServer;
 
@@ -50,6 +51,10 @@ export interface McpTransportRouterOptions {
   readonly now?: () => number;
 
   readonly getStreamTimeoutMs?: number;
+
+  readonly resourceMetadataUrl?: string;
+  readonly onInitialized?: (principal: string, clientName: string) => void;
+  readonly onActivity?: (principal: string) => void;
 }
 
 function sendProtocolError(
@@ -276,6 +281,9 @@ export function createMcpTransportRouter(
     const session: McpSession = {
       id,
       principal,
+      clientName: isInitializeRequest(request.body)
+        ? request.body.params.clientInfo.name
+        : "MCP client",
       server,
       transport,
 
@@ -339,7 +347,13 @@ export function createMcpTransportRouter(
       : "internal-transport";
 
     if (!principal || !isPrincipalValid(principal)) {
-      response.set("WWW-Authenticate", "Bearer");
+      response.set(
+        "WWW-Authenticate",
+
+        options.resourceMetadataUrl
+          ? `Bearer resource_metadata="${options.resourceMetadataUrl}"`
+          : "Bearer",
+      );
 
       sendProtocolError(response, 401, -32000, "MCP authentication required");
 
@@ -384,8 +398,17 @@ export function createMcpTransportRouter(
         return;
       }
 
+      options.onActivity?.(principal);
       await handleExistingSession(session, request, response);
-
+      if (
+        request.method === "POST" &&
+        request.body?.method === "notifications/initialized" &&
+        response.statusCode === 202 &&
+        sessions.has(sessionId) &&
+        isPrincipalValid(principal)
+      ) {
+        options.onInitialized?.(principal, session.clientName);
+      }
       return;
     }
 
@@ -406,6 +429,17 @@ export function createMcpTransportRouter(
     },
 
     sweepExpiredSessions,
+
+    async closePrincipal(principal: string): Promise<void> {
+      const results = await Promise.allSettled(
+        [...sessions.values()]
+          .filter((session) => session.principal === principal)
+          .map(closeSession),
+      );
+      if (results.some((result) => result.status === "rejected")) {
+        throw new Error("MCP connection shutdown failed");
+      }
+    },
 
     async dispose(): Promise<void> {
       if (disposed) {

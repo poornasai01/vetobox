@@ -33,6 +33,7 @@ function fail(
 export function createSessionRouter(
   sessions: SessionStore,
   secureCookies: boolean,
+  closePrincipal: (principal: string) => Promise<void>,
 ) {
   const router = Router();
 
@@ -147,6 +148,34 @@ export function createSessionRouter(
 
       expiresAt: new Date(credential.expiresAt).toISOString(),
     });
+  });
+
+  router.get("/connections", (request, response) => {
+    const connections = sessions.listConnections(request);
+    if (connections === null) {
+      fail(response, 401, "UNAUTHORIZED", "An operator session is required.");
+      return;
+    }
+    response.json({ connections });
+  });
+
+  router.delete("/connections/:connectionId", async (request, response) => {
+    if (!sessions.resolveOperator(request)) {
+      fail(response, 401, "UNAUTHORIZED", "An operator session is required.");
+      return;
+    }
+    const parsed = z.uuid().safeParse(request.params.connectionId);
+    if (!parsed.success || !emptyInput.safeParse(request.body).success) {
+      fail(response, 400, "INVALID_INPUT", "Invalid connection request.");
+      return;
+    }
+    const principal = sessions.revokeConnection(request, parsed.data);
+    if (principal === null) {
+      fail(response, 404, "NOT_FOUND", "Connection not found.");
+      return;
+    }
+    await closePrincipal(principal);
+    response.status(204).end();
   });
 
   // Handle capacity failures without exposing

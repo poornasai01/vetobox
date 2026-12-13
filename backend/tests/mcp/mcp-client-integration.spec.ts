@@ -287,12 +287,13 @@ describe("Independent MCP HTTP client integration", () => {
     await expect(client.ping()).resolves.toEqual({});
   });
 
-  it("lists exactly two public tools through the remote MCP server", async () => {
+  it("lists exactly three public tools through the remote MCP server", async () => {
     const result = await client.listTools();
 
     expect(result.tools.map((tool) => tool.name).sort()).toEqual([
       "discover_tools",
       "execute_guarded_script",
+      "get_execution_status",
     ]);
 
     for (const tool of result.tools) {
@@ -531,8 +532,8 @@ describe("Independent MCP HTTP client integration", () => {
 
       terminal: true,
 
-      resultAvailable: false,
-
+      resultAvailable: true,
+      result: { marker: "original-mcp-vm" },
       resultMetadata: expect.any(Object),
     });
   });
